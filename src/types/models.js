@@ -1,0 +1,9 @@
+/** @typedef {{id:string,name:string,email:string,role:'ADMIN'|'ADVISOR'|'INTERN',advisorId?:string,active:boolean}} User */
+/** @typedef {{id:string,name:string,email:string,advisorId:string,active:boolean,presented:number,extensionsUsed:number}} Intern */
+/** @typedef {{id:string,name:string,email:string,queueOrder:number,active:boolean,internCount:number}} Advisor */
+/** @typedef {{id:string,date:string,dayType:string,status:string,slots:Slot[]}} SessionDay */
+/** @typedef {{id:string,type:string,internId?:string,internName?:string,status:string,advisorName?:string}} Slot */
+/** @typedef {{id:string,internId:string,internName:string,date:string,reason:string,note?:string,status:string,extensionsUsed:number}} ExtensionRequest */
+/** @typedef {{id:string,date:string,name:string,type:'national'|'festival'|'company'}} Holiday */
+/** @typedef {{id:string,recipientId:string,title:string,body:string,read:boolean,href:string}} Notification */
+/** @typedef {{currentSlot:number,picked:string[],spinning:boolean,runBy:string,present:string[]}} PickState */
