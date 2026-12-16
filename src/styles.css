@@ -2064,99 +2064,67 @@ footer span {
 .login-page {
     min-height: 100vh;
     display: grid;
-    grid-template-columns: minmax(360px, 470px) 1fr;
+    grid-template-columns: 1fr 1fr;
     background: #fff;
 }
 
 .login-card {
-    width: min(100%, 360px);
+    width: min(100% - 64px, 420px);
     margin: auto;
-    padding: 38px 0;
-}
-
-.brand-mark.large {
-    width: 47px;
-    height: 47px;
-    border-radius: 15px;
-    font-size: 34px;
-    margin-bottom: 28px;
-}
-
-.login-card > .eyebrow {
-    margin: 0 0 8px;
-    color: #5281d2;
+    padding: 56px 0;
 }
 
 .login-card h1 {
-    font-size: 26px;
-    letter-spacing: -1px;
+    font-size: 24px;
+    letter-spacing: -.6px;
     margin: 0;
 }
 
 .login-card > .muted {
-    font-size: 11px;
+    font-size: 13px;
     display: block;
-    margin: 8px 0 25px;
+    margin: 8px 0 27px;
 }
 
 .login-card label {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    margin: 13px 0;
-    font-size: 10px;
-    font-weight: 700;
+    gap: 8px;
+    margin: 16px 0;
+    font-size: 12px;
+    font-weight: 500;
     color: #596680;
 }
 
 .login-card input {
-    height: 40px;
+    height: 52px;
+    box-sizing: border-box;
+    border: 1px solid #b9c4d4;
+    border-radius: 12px;
+    background: #eaf1fc;
+    color: #142139;
+    padding: 0 14px;
+    font-size: 13px;
 }
 
 .full {
     width: 100%;
-    height: 42px;
-    margin-top: 7px;
+    height: 50px;
+    margin-top: 24px;
+    justify-content: center;
+    border-radius: 12px;
+    font-size: 14px;
 }
 
-.full span {
-    margin-left: auto;
-}
-
-.demo-login {
-    margin: 20px 0;
-    padding: 13px;
-    border: 1px solid #edf0f5;
-    border-radius: 10px;
-}
-
-.demo-login > span {
-    font-size: 8px;
-    letter-spacing: .8px;
-    color: #9aa4b5;
-    font-weight: 800;
-}
-
-.demo-login > div {
-    display: flex;
-    gap: 7px;
-    margin-top: 9px;
-}
-
-.demo-login button {
-    flex: 1;
-    border: 1px solid #e6ebf4;
-    background: #f8faff;
-    border-radius: 7px;
-    padding: 8px 3px;
-    color: #5671a4;
-    font-size: 1px;
-    font-weight: 700;
-}
-
-.login-card > small {
-    font-size: 8px;
-}
+.password-field { display: flex; width: 100%; }
+.password-field input { width: auto; min-width: 0; flex: 1; padding-right: 14px; border-right: 0; border-radius: 12px 0 0 12px; }
+.password-toggle { flex: 0 0 50px; height: 52px; border: 1px solid #b9c4d4; border-left: 0; background: #fff; color: #77808d; border-radius: 0 12px 12px 0; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.forgot-password { display: block; margin: -7px 0 0 auto; padding: 4px 0; background: none; border: 0; color: #1764c5; font-size: 13px; cursor: pointer; }
+.register-prompt { text-align: center; color: #77808d; font-size: 13px; margin: 25px 0 0; }
+.register-prompt button { border: 0; background: none; padding: 0; color: #1764c5; font-weight: 700; cursor: pointer; font-size: inherit; }
+.demo-login { margin-top: 20px; }
+.demo-login button { font-size: 11px; }
+.login-card > small { font-size: 10px; }
 
 .login-side {
     margin: 15px;
