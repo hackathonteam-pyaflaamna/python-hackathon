@@ -7,3 +7,7 @@
 /** @typedef {{id:string,date:string,name:string,type:'national'|'festival'|'company'}} Holiday */
 /** @typedef {{id:string,recipientId:string,title:string,body:string,read:boolean,href:string}} Notification */
 /** @typedef {{currentSlot:number,picked:string[],spinning:boolean,runBy:string,present:string[]}} PickState */
+/** @typedef {{id:string,name:string,leaderId:string,leaderName:string,members:Intern[]}} ScrumTeam */
+/** @typedef {{weekKey:string,weekNumber:number,dateRange:string,generatedAt:string,generatedBy:string,totalStudents:number,teams:ScrumTeam[]}} WeeklyScrumAllocation */
+/** @typedef {{id:string,stage:string,result:string,feedback:string,scheduledDate?:string,evaluatedBy:string,evaluatedAt:string}} PresentationEvaluation */
+/** @typedef {{id:string,internId:string,internName:string,internEmail:string,advisorName?:string,stage:string,status:string,scheduledDate?:string,retakeDate?:string,feedback?:string,completedAt?:string,history:PresentationEvaluation[],updatedAt:string}} PresentationRecord */
