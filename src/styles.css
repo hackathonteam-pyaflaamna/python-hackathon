@@ -3907,6 +3907,144 @@ footer span {
     }
 }
 
+.dash-pres-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.dash-pres-card .section-title {
+    margin-bottom: 0;
+}
+
+.dash-pres-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.dash-pres-step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    font-size: 13px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.dash-pres-step.active {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1d4ed8;
+}
+
+.dash-pres-step.done {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
+}
+
+.dash-pres-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.dash-pres-meta {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #f8faff;
+    border: 1px solid #edf1fa;
+}
+
+.dash-pres-meta span {
+    display: block;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .7px;
+    color: #8f9aaf;
+    margin-bottom: 3px;
+}
+
+.dash-pres-meta b {
+    font-size: 14px;
+    color: #1b2559;
+}
+
+.dash-pres-link {
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.dash-pres-stages {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.dash-pres-stage {
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid #2563eb;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dash-pres-stage.purple {
+    border-top-color: #7c3aed;
+}
+
+.dash-pres-stage.teal {
+    border-top-color: #0d9488;
+}
+
+.dash-pres-stage.green {
+    border-top-color: #16a34a;
+}
+
+.dash-pres-stage span {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .6px;
+    color: #64748b;
+}
+
+.dash-pres-stage strong {
+    font-size: 22px;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.dash-pres-stage small {
+    font-size: 12px;
+    color: #64748b;
+}
+
+@media (max-width: 800px) {
+    .dash-pres-steps,
+    .dash-pres-meta,
+    .dash-pres-stages {
+        grid-template-columns: 1fr;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
