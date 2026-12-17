@@ -168,6 +168,10 @@ function PresentationPage({ user, interns, showToast }) {
     const [addOpen, setAddOpen] = useState(false);
     const [selectedInternId, setSelectedInternId] = useState('');
     const [addDate, setAddDate] = useState('');
+    const [addTopic, setAddTopic] = useState('');
+    const [activeStage, setActiveStage] = useState(PRESENTATION_STAGES.INTERNAL);
+    const [weekFilter, setWeekFilter] = useState('ALL');
+    const [viewTarget, setViewTarget] = useState(null);
     const [scheduleTarget, setScheduleTarget] = useState(null);
     const [scheduleDate, setScheduleDate] = useState('');
     const [evalTarget, setEvalTarget] = useState(null);
@@ -242,22 +246,57 @@ function PresentationPage({ user, interns, showToast }) {
     }
 
     const availableInterns = interns.filter((i) => i.active !== false && !presentations.some((p) => p.internId === i.id));
-    const filtered = presentations.filter((p) => {
-        const matchesSearch = !search.trim() || p.internName.toLowerCase().includes(search.toLowerCase()) || p.internEmail.toLowerCase().includes(search.toLowerCase());
+    const thisWeek = getWeekMeta(0);
+    const nextWeek = getWeekMeta(1);
+
+    const stageTheme = activeStage === PRESENTATION_STAGES.MOCK ? 'purple' : activeStage === PRESENTATION_STAGES.TECHSPARK ? 'teal' : 'blue';
+    const stageRecords = presentations.filter((p) => p.stage === activeStage);
+    const filtered = stageRecords.filter((p) => {
+        const q = search.trim().toLowerCase();
+        const matchesSearch = !q || p.internName.toLowerCase().includes(q) || p.internEmail.toLowerCase().includes(q) || (p.topic || '').toLowerCase().includes(q);
         const matchesStatus = statusFilter === 'ALL' || p.status === statusFilter;
         return matchesSearch && matchesStatus;
     });
 
-    const stageBuckets = [
-        { key: PRESENTATION_STAGES.INTERNAL, title: '1. Internal Presentation', items: filtered.filter((p) => p.stage === PRESENTATION_STAGES.INTERNAL) },
-        { key: PRESENTATION_STAGES.MOCK, title: '2. Mock Presentation', items: filtered.filter((p) => p.stage === PRESENTATION_STAGES.MOCK) },
-        { key: PRESENTATION_STAGES.TECHSPARK, title: '3. TechSpark', items: filtered.filter((p) => p.stage === PRESENTATION_STAGES.TECHSPARK) },
-    ];
+    const stageCounts = {
+        [PRESENTATION_STAGES.INTERNAL]: presentations.filter((p) => p.stage === PRESENTATION_STAGES.INTERNAL).length,
+        [PRESENTATION_STAGES.MOCK]: presentations.filter((p) => p.stage === PRESENTATION_STAGES.MOCK).length,
+        [PRESENTATION_STAGES.TECHSPARK]: presentations.filter((p) => p.stage === PRESENTATION_STAGES.TECHSPARK).length,
+    };
 
-    const internalCount = presentations.filter((p) => p.stage === PRESENTATION_STAGES.INTERNAL).length;
-    const mockCount = presentations.filter((p) => p.stage === PRESENTATION_STAGES.MOCK).length;
-    const readyTechSparkCount = presentations.filter((p) => p.stage === PRESENTATION_STAGES.TECHSPARK && p.status !== PRESENTATION_STATUSES.COMPLETED).length;
-    const completedCount = presentations.filter((p) => p.status === PRESENTATION_STATUSES.COMPLETED).length;
+    const totalStage = stageRecords.length;
+    const scheduledStage = stageRecords.filter((p) => p.status === PRESENTATION_STATUSES.SCHEDULED || p.status === PRESENTATION_STATUSES.RETAKE_SCHEDULED).length;
+    const pendingEvalStage = stageRecords.filter((p) => p.status === PRESENTATION_STATUSES.NOT_STARTED || p.status === PRESENTATION_STATUSES.SCHEDULED).length;
+    const needsImprovementStage = stageRecords.filter((p) => p.status === PRESENTATION_STATUSES.NEEDS_IMPROVEMENT || p.status === PRESENTATION_STATUSES.RETAKE_SCHEDULED).length;
+    const readyTechSpark = stageRecords.filter((p) => p.status === PRESENTATION_STATUSES.READY_FOR_TECHSPARK).length;
+    const scheduledTechSpark = stageRecords.filter((p) => p.status === PRESENTATION_STATUSES.SCHEDULED).length;
+    const completedTechSpark = stageRecords.filter((p) => p.status === PRESENTATION_STATUSES.COMPLETED).length;
+    const readyToScheduleTechSpark = stageRecords.find((p) => p.status === PRESENTATION_STATUSES.READY_FOR_TECHSPARK);
+
+    const summaryCards = activeStage === PRESENTATION_STAGES.TECHSPARK
+        ? [
+            { label: 'READY TO SCHEDULE', value: readyTechSpark },
+            { label: 'SCHEDULED', value: scheduledTechSpark },
+            { label: 'COMPLETED', value: completedTechSpark },
+        ]
+        : [
+            { label: 'TOTAL INTERNS', value: totalStage },
+            { label: 'SCHEDULED', value: scheduledStage },
+            { label: 'PENDING EVALUATION', value: pendingEvalStage },
+            { label: 'NEEDS IMPROVEMENT', value: needsImprovementStage },
+        ];
+
+    const stageMeta = activeStage === PRESENTATION_STAGES.INTERNAL
+        ? { title: 'Internal Presentation', subtitle: 'Evaluate interns on their first presentation.', dateCol: 'Scheduled Date' }
+        : activeStage === PRESENTATION_STAGES.MOCK
+            ? { title: 'Mock Presentation', subtitle: 'Evaluate interns who passed Internal Presentation.', dateCol: 'Mock Date' }
+            : { title: 'TechSpark', subtitle: `Upcoming Wednesday session: ${wednesdays[0]?.label || 'Every Wednesday'}`, dateCol: 'Session Date' };
+
+    const stageStatusOptions = activeStage === PRESENTATION_STAGES.INTERNAL
+        ? [PRESENTATION_STATUSES.NOT_STARTED, PRESENTATION_STATUSES.SCHEDULED, PRESENTATION_STATUSES.NEEDS_IMPROVEMENT, PRESENTATION_STATUSES.RETAKE_SCHEDULED]
+        : activeStage === PRESENTATION_STAGES.MOCK
+            ? [PRESENTATION_STATUSES.NOT_STARTED, PRESENTATION_STATUSES.SCHEDULED, PRESENTATION_STATUSES.NEEDS_IMPROVEMENT, PRESENTATION_STATUSES.RETAKE_SCHEDULED, PRESENTATION_STATUSES.READY_FOR_TECHSPARK]
+            : [PRESENTATION_STATUSES.READY_FOR_TECHSPARK, PRESENTATION_STATUSES.SCHEDULED, PRESENTATION_STATUSES.COMPLETED];
 
     const openScheduleModal = (record, isRetake = false) => {
         setScheduleTarget({ record, isRetake });
@@ -282,11 +321,12 @@ function PresentationPage({ user, interns, showToast }) {
         if (!intern || busy) return;
         setBusy(true);
         try {
-            const next = await addPresentationIntern({ intern, scheduledDate: addDate, user });
+            const next = await addPresentationIntern({ intern, topic: addTopic, scheduledDate: addDate, user });
             syncList(next);
             setAddOpen(false);
             setSelectedInternId('');
             setAddDate('');
+            setAddTopic('');
             showToast(`${intern.name} added to Internal Presentation`);
         } catch (err) {
             showToast(err?.message || 'Could not add intern');
@@ -334,6 +374,7 @@ function PresentationPage({ user, interns, showToast }) {
             if (confirmAction.type === 'remove') {
                 const next = await removePresentationIntern({ id: confirmAction.record.id, user });
                 syncList(next);
+                if (viewTarget?.id === confirmAction.record.id) setViewTarget(null);
                 showToast(`${confirmAction.record.internName} removed from pipeline`);
             } else if (confirmAction.type === 'complete') {
                 const next = await evaluatePresentation({ id: confirmAction.record.id, result: PRESENTATION_STATUSES.COMPLETED, feedback: confirmAction.record.feedback || 'Successfully completed TechSpark session.', user });
@@ -348,73 +389,143 @@ function PresentationPage({ user, interns, showToast }) {
         }
     };
 
-    return <div className="pres-page">
-        <PageHeading
-            eyebrow="TECHSPARK SELECTION PIPELINE"
-            title="Presentation"
-            subtitle="Manage internal, mock, and Wednesday TechSpark presentations."
-            action={<button className="primary" onClick={() => { setSelectedInternId(availableInterns[0]?.id || ''); setAddOpen(true); }} disabled={availableInterns.length === 0}>
-                + Add Intern
-            </button>}
-        />
-
-        <div className="pres-overview">
-            <Stat icon={Users} label="TOTAL PIPELINE" value={String(presentations.length)} detail="Active interns" />
-            <Stat icon={Presentation} label="INTERNAL" value={String(internalCount)} detail="Stage 1" />
-            <Stat icon={Sparkles} label="MOCK" value={String(mockCount)} detail="Stage 2" />
-            <Stat icon={CalendarDays} label="TECHSPARK READY" value={String(readyTechSparkCount)} detail="Wednesdays" tone="pink" />
-            <Stat icon={Check} label="COMPLETED" value={String(completedCount)} detail="Finished" tone="green" />
-        </div>
-
-        <div className="pres-filters">
-            <div className="pres-search">
-                <Search size={16} />
-                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search intern by name or email..." />
+    return <div className={`pres-adv-page theme-${stageTheme}`}>
+        <div className="pres-adv-header">
+            <div>
+                <h1>Presentation</h1>
+                <p>Manage the complete presentation journey for Bridgeon interns.</p>
             </div>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="ALL">All statuses</option>
-                {Object.values(PRESENTATION_STATUSES).map((s) => <option key={s} value={s}>{s}</option>)}
+            <select className="pres-week-select" value={weekFilter} onChange={(e) => setWeekFilter(e.target.value)} aria-label="Select week">
+                <option value="ALL">All weeks</option>
+                <option value={thisWeek.weekKey}>Week {thisWeek.weekNumber} · {thisWeek.dateRange}</option>
+                <option value={nextWeek.weekKey}>Week {nextWeek.weekNumber} · {nextWeek.dateRange}</option>
             </select>
         </div>
 
-        <div className="pres-pipeline">
-            {stageBuckets.map((bucket) => <div key={bucket.key} className="pres-column">
-                <div className="pres-column-head">
-                    <h3>{bucket.title}</h3>
-                    <span className="count-badge">{bucket.items.length}</span>
-                </div>
-                {bucket.items.length ? <div className="pres-cards">
-                    {bucket.items.map((record) => {
-                        const isCompleted = record.status === PRESENTATION_STATUSES.COMPLETED;
-                        const needsRetake = record.status === PRESENTATION_STATUSES.NEEDS_IMPROVEMENT || record.status === PRESENTATION_STATUSES.RETAKE_SCHEDULED;
-                        return <Card key={record.id} className="pres-card">
-                            <div className="pres-card-top">
-                                <div className="avatar small-avatar">{record.internName.split(' ').map((v) => v[0]).join('')}</div>
-                                <div className="pres-card-identity">
-                                    <b>{record.internName}</b>
-                                    <small>{record.advisorName || 'Advisor'}</small>
-                                </div>
-                                <Pill tone={statusTone(record.status)}>{record.status}</Pill>
-                            </div>
-                            <div className="pres-card-dates">
-                                <span>{record.stage === PRESENTATION_STAGES.TECHSPARK ? 'TechSpark Wednesday' : 'Scheduled'}: <b>{record.scheduledDate ? formatDate(record.scheduledDate) : 'Not scheduled'}</b></span>
-                                {record.retakeDate && <span>Retake: <b>{formatDate(record.retakeDate)}</b></span>}
-                            </div>
-                            {record.feedback && <p className="pres-card-feedback">{record.feedback}</p>}
-                            {!isCompleted && <div className="pres-card-actions">
-                                <button className="secondary small-btn" onClick={() => openScheduleModal(record, needsRetake)}>
-                                    <CalendarDays size={14} />{needsRetake ? 'Schedule Retake' : record.scheduledDate ? 'Reschedule' : 'Schedule'}
-                                </button>
-                                {record.stage === PRESENTATION_STAGES.TECHSPARK ?
-                                    <button className="approve-btn" onClick={() => setConfirmAction({ type: 'complete', record })}>Mark Completed</button> :
-                                    <button className="primary small-btn" onClick={() => openEvalModal(record)}>Evaluate</button>}
-                                <button className="icon-button pres-remove-btn" title="Remove from pipeline" onClick={() => setConfirmAction({ type: 'remove', record })}><Trash2 size={15} /></button>
-                            </div>}
-                        </Card>;
-                    })}
-                </div> : <Card className="pres-empty-col"><Empty icon={Presentation} title="No interns here" body={`No interns in ${bucket.key} match the current filter.`} /></Card>}
-            </div>)}
+        <div className="pres-stage-tabs" role="tablist">
+            {[
+                { key: PRESENTATION_STAGES.INTERNAL, label: 'Internal Presentation', tone: 'blue' },
+                { key: PRESENTATION_STAGES.MOCK, label: 'Mock Presentation', tone: 'purple' },
+                { key: PRESENTATION_STAGES.TECHSPARK, label: 'TechSpark', tone: 'teal' },
+            ].map((tab) => <button
+                key={tab.key}
+                role="tab"
+                aria-selected={activeStage === tab.key}
+                className={`pres-stage-tab tab-${tab.tone} ${activeStage === tab.key ? 'active' : ''}`}
+                onClick={() => { setActiveStage(tab.key); setStatusFilter('ALL'); setSearch(''); }}
+            >
+                <span>{tab.label}</span>
+                <span className="pres-tab-count">{stageCounts[tab.key]}</span>
+            </button>)}
         </div>
+
+        <div className="pres-stage-panel">
+            <div className="pres-section-head">
+                <div>
+                    <h2>{stageMeta.title}</h2>
+                    <p>{stageMeta.subtitle}</p>
+                </div>
+                {activeStage === PRESENTATION_STAGES.INTERNAL && <button className="pres-accent-btn" onClick={() => { setSelectedInternId(availableInterns[0]?.id || ''); setAddOpen(true); }} disabled={availableInterns.length === 0}>
+                    + Add Intern
+                </button>}
+                {activeStage === PRESENTATION_STAGES.TECHSPARK && <button className="pres-accent-btn" onClick={() => readyToScheduleTechSpark && openScheduleModal(readyToScheduleTechSpark, false)} disabled={!readyToScheduleTechSpark}>
+                    <CalendarDays size={15} /> Schedule Interns
+                </button>}
+            </div>
+
+            <div className={`pres-kpi-row cols-${summaryCards.length}`}>
+                {summaryCards.map((item) => <div key={item.label} className="pres-kpi-card">
+                    <span>{item.label}</span>
+                    <strong>{item.value}</strong>
+                </div>)}
+            </div>
+
+            <div className="pres-toolbar">
+                <div className="pres-search">
+                    <Search size={15} />
+                    <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search interns..." />
+                </div>
+                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
+                    <option value="ALL">All statuses</option>
+                    {stageStatusOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+            </div>
+
+            <div className="pres-table-wrap">
+                <table className="pres-table">
+                    <thead>
+                        <tr>
+                            <th>Intern</th>
+                            <th>Topic</th>
+                            <th>{stageMeta.dateCol}</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {filtered.length ? filtered.map((record) => {
+                            const isCompleted = record.status === PRESENTATION_STATUSES.COMPLETED;
+                            const needsRetake = record.status === PRESENTATION_STATUSES.NEEDS_IMPROVEMENT || record.status === PRESENTATION_STATUSES.RETAKE_SCHEDULED;
+                            const displayDate = record.retakeDate ? formatDate(record.retakeDate) : record.scheduledDate ? formatDate(record.scheduledDate) : '—';
+                            return <tr key={record.id}>
+                                <td>
+                                    <div className="pres-intern-cell">
+                                        <span className="avatar small-avatar">{record.internName.split(' ').map((v) => v[0]).join('')}</span>
+                                        <div>
+                                            <b>{record.internName}</b>
+                                            <small>{record.internEmail}</small>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td className="pres-topic-cell">{record.topic || 'Technical Presentation'}</td>
+                                <td>{displayDate}</td>
+                                <td><Pill tone={statusTone(record.status)}>{record.status}</Pill></td>
+                                <td>
+                                    <div className="pres-row-actions">
+                                        <button className="pres-link-btn" onClick={() => setViewTarget(record)}>View</button>
+                                        {!isCompleted && activeStage !== PRESENTATION_STAGES.TECHSPARK && <>
+                                            <button className="pres-link-btn accent" onClick={() => openEvalModal(record)}>Evaluate</button>
+                                            {needsRetake ? <button className="pres-link-btn" onClick={() => openScheduleModal(record, true)}>Schedule Retake</button> :
+                                                !record.scheduledDate && <button className="pres-link-btn" onClick={() => openScheduleModal(record, false)}>Schedule</button>}
+                                        </>}
+                                        {!isCompleted && activeStage === PRESENTATION_STAGES.TECHSPARK && <>
+                                            <button className="pres-link-btn" onClick={() => openScheduleModal(record, false)}>{record.scheduledDate ? 'Reschedule' : 'Schedule'}</button>
+                                            <button className="pres-link-btn accent" onClick={() => setConfirmAction({ type: 'complete', record })}>Mark Completed</button>
+                                        </>}
+                                    </div>
+                                </td>
+                            </tr>;
+                        }) : <tr>
+                            <td colSpan="5" className="pres-table-empty">No interns in {stageMeta.title} match the current filter.</td>
+                        </tr>}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {viewTarget && <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
+            <Card className="scrum-modal">
+                <SectionTitle icon={Presentation} title={viewTarget.internName} subtitle={`${viewTarget.stage} · ${viewTarget.status}`} />
+                <div className="pres-view-details">
+                    <div><span>Topic</span><b>{viewTarget.topic || 'Technical Presentation'}</b></div>
+                    <div><span>Scheduled Date</span><b>{viewTarget.scheduledDate ? formatDate(viewTarget.scheduledDate) : 'Not scheduled'}</b></div>
+                    {viewTarget.retakeDate && <div><span>Retake Date</span><b>{formatDate(viewTarget.retakeDate)}</b></div>}
+                    <div><span>Advisor</span><b>{viewTarget.advisorName || 'Advisor'}</b></div>
+                </div>
+                {viewTarget.feedback && <div className="pres-feedback-box"><small>LATEST FEEDBACK</small><p>{viewTarget.feedback}</p></div>}
+                {viewTarget.history.length > 0 && <div className="pres-view-history">
+                    <small>EVALUATION HISTORY</small>
+                    {viewTarget.history.map((h) => <div key={h.id} className="pres-history-item">
+                        <div className="pres-history-head"><b>{h.stage}</b><Pill tone={statusTone(h.result)}>{h.result}</Pill></div>
+                        <p>{h.feedback || 'No feedback recorded.'}</p>
+                    </div>)}
+                </div>}
+                <div className="scrum-modal-actions">
+                    <button className="decline-btn" onClick={() => setConfirmAction({ type: 'remove', record: viewTarget })}>Remove</button>
+                    <button className="secondary" onClick={() => setViewTarget(null)}>Close</button>
+                </div>
+            </Card>
+        </div>}
 
         {addOpen && <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
             <Card className="scrum-modal">
@@ -424,6 +535,9 @@ function PresentationPage({ user, interns, showToast }) {
                         <select value={selectedInternId} onChange={(e) => setSelectedInternId(e.target.value)} required>
                             {availableInterns.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.email})</option>)}
                         </select>
+                    </label>
+                    <label className="field-label">Presentation topic <span className="optional">OPTIONAL</span>
+                        <input type="text" value={addTopic} onChange={(e) => setAddTopic(e.target.value)} placeholder="e.g. REST API Architecture" />
                     </label>
                     <label className="field-label">Internal presentation date <span className="optional">OPTIONAL</span>
                         <input type="date" value={addDate} onChange={(e) => setAddDate(e.target.value)} />

@@ -66,8 +66,8 @@ export async function getPresentations(){
   return (await api.get(endpoints.presentations)).data;
 }
 
-/** @param {{intern:import('../types/models').Intern,scheduledDate?:string,user:import('../types/models').User}} payload */
-export async function addPresentationIntern({intern,scheduledDate,user}){
+/** @param {{intern:import('../types/models').Intern,topic?:string,scheduledDate?:string,user:import('../types/models').User}} payload */
+export async function addPresentationIntern({intern,topic,scheduledDate,user}){
   assertManager(user);
   if(mock){
     const list=readStoredPresentations();
@@ -81,6 +81,7 @@ export async function addPresentationIntern({intern,scheduledDate,user}){
       internName:intern.name,
       internEmail:intern.email,
       advisorName:advisor?.name||'Advisor',
+      topic:topic?.trim()||'Technical Presentation',
       stage:PRESENTATION_STAGES.INTERNAL,
       status:scheduledDate?PRESENTATION_STATUSES.SCHEDULED:PRESENTATION_STATUSES.NOT_STARTED,
       scheduledDate:scheduledDate||undefined,
@@ -90,7 +91,7 @@ export async function addPresentationIntern({intern,scheduledDate,user}){
     };
     return writeStoredPresentations([record,...list]);
   }
-  return (await api.post(endpoints.presentations,{internId:intern.id,scheduledDate})).data;
+  return (await api.post(endpoints.presentations,{internId:intern.id,topic,scheduledDate})).data;
 }
 
 /** @param {{id:string,user:import('../types/models').User}} payload */
