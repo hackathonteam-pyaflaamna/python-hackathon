@@ -1,13 +1,15 @@
 import { api } from './client';
-import { advisors, days, holidays, initialPresentations, interns, notifications, requests } from '../mocks/data';
+import { advisors, days, holidays, initialHabits, initialPresentations, interns, notifications, requests } from '../mocks/data';
 import { PRESENTATION_STAGES, PRESENTATION_STATUSES, ROLES } from '../lib/constants';
+import { getTodayKey, MAX_HABITS_PER_MONTH } from '../lib/habits';
 import { allowedResultsForStage, isWednesdayKey } from '../lib/presentation';
 import { buildRandomScrumTeams } from '../lib/scrum';
 const mock=true;
 const SCRUM_STORAGE_KEY='bridgeonScrumAllocations';
 const PRESENTATION_STORAGE_KEY='bridgeonPresentations';
-/** Endpoint map to confirm against DRF: GET /dashboard/, /sessions/?from=&to=, /requests/, /picker/state/, /notifications/, /scrum/teams/, /presentations/; POST /auth/token/, /sessions/{id}/assign/, /requests/{id}/decision/, /picker/spin/, /picker/confirm/, /picker/undo/, /scrum/teams/generate/, /presentations/. */
-export const endpoints={dashboard:'/dashboard/',sessions:'/sessions/',requests:'/extensions/',picker:'/picker/state/',notifications:'/notifications/',advisors:'/advisors/',interns:'/interns/',holidays:'/holidays/',audit:'/audit-log/',scrum:'/scrum/teams/',scrumGenerate:'/scrum/teams/generate/',presentations:'/presentations/'};
+const HABITS_STORAGE_KEY='bridgeonInternHabits';
+/** Endpoint map to confirm against DRF: GET /dashboard/, /sessions/?from=&to=, /requests/, /picker/state/, /notifications/, /scrum/teams/, /presentations/, /habits/; POST /auth/token/, /sessions/{id}/assign/, /requests/{id}/decision/, /picker/spin/, /picker/confirm/, /picker/undo/, /scrum/teams/generate/, /presentations/, /habits/. */
+export const endpoints={dashboard:'/dashboard/',sessions:'/sessions/',requests:'/extensions/',picker:'/picker/state/',notifications:'/notifications/',advisors:'/advisors/',interns:'/interns/',holidays:'/holidays/',audit:'/audit-log/',scrum:'/scrum/teams/',scrumGenerate:'/scrum/teams/generate/',presentations:'/presentations/',habits:'/habits/'};
 /** @returns {Promise<import('../types/models').SessionDay[]>} */ export async function getDays(){if(mock)return days;return (await api.get(endpoints.sessions)).data;}
 /** @returns {Promise<import('../types/models').ExtensionRequest[]>} */ export async function getRequests(){if(mock)return requests;return (await api.get(endpoints.requests)).data;}
 /** @returns {Promise<import('../types/models').Advisor[]>} */ export async function getAdvisors(){if(mock)return advisors;return (await api.get(endpoints.advisors)).data;}
@@ -196,4 +198,127 @@ export async function evaluatePresentation({id,result,feedback,nextDate,user}){
     return writeStoredPresentations(next);
   }
   return (await api.post(`${endpoints.presentations}${id}/evaluate/`,{result,feedback,nextDate})).data;
+}
+
+function assertIntern(user){
+  if(!user||user.role!==ROLES.INTERN||!user.id){
+    throw new Error('Personal habits are only accessible to logged-in interns.');
+  }
+}
+
+function readStoredHabits(){
+  try{
+    const raw=localStorage.getItem(HABITS_STORAGE_KEY);
+    if(raw!==null)return JSON.parse(raw);
+    localStorage.setItem(HABITS_STORAGE_KEY,JSON.stringify(initialHabits));
+    return initialHabits;
+  }catch{
+    return initialHabits;
+  }
+}
+
+function writeStoredHabits(list){
+  localStorage.setItem(HABITS_STORAGE_KEY,JSON.stringify(list));
+  return list;
+}
+
+function filterInternMonthHabits(list,internId,monthKey){
+  return list.filter((h)=>h.internId===internId&&(!monthKey||h.monthKey===monthKey));
+}
+
+/** @param {{user:import('../types/models').User,monthKey?:string}} payload @returns {Promise<import('../types/models').HabitRecord[]>} */
+export async function getHabits({user,monthKey}){
+  assertIntern(user);
+  if(mock){
+    const list=readStoredHabits();
+    return filterInternMonthHabits(list,user.id,monthKey);
+  }
+  return (await api.get(endpoints.habits,{params:monthKey?{month:monthKey}:undefined})).data;
+}
+
+/** @param {{user:import('../types/models').User,monthKey:string,name:string,description?:string}} payload @returns {Promise<import('../types/models').HabitRecord[]>} */
+export async function createHabit({user,monthKey,name,description=''}){
+  assertIntern(user);
+  const cleanName=name?.trim()||'';
+  if(!cleanName)throw new Error('Please enter a habit name.');
+  if(!/^\d{4}-\d{2}$/.test(monthKey||''))throw new Error('Invalid month selected.');
+  if(mock){
+    const list=readStoredHabits();
+    const existingForMonth=filterInternMonthHabits(list,user.id,monthKey);
+    if(existingForMonth.length>=MAX_HABITS_PER_MONTH){
+      throw new Error(`Monthly limit of ${MAX_HABITS_PER_MONTH} habits reached for this month.`);
+    }
+    const now=new Date().toISOString();
+    const record={
+      id:`hab-${Date.now()}-${Math.random().toString(36).slice(2,6)}`,
+      internId:user.id,
+      monthKey,
+      name:cleanName,
+      description:description?.trim()||'',
+      completedDates:[],
+      createdAt:now,
+      updatedAt:now,
+    };
+    const next=writeStoredHabits([...list,record]);
+    return filterInternMonthHabits(next,user.id,monthKey);
+  }
+  return (await api.post(endpoints.habits,{monthKey,name:cleanName,description:description?.trim()||''})).data;
+}
+
+/** @param {{user:import('../types/models').User,id:string,name:string,description?:string}} payload @returns {Promise<import('../types/models').HabitRecord[]>} */
+export async function updateHabit({user,id,name,description=''}){
+  assertIntern(user);
+  const cleanName=name?.trim()||'';
+  if(!cleanName)throw new Error('Please enter a habit name.');
+  if(mock){
+    const list=readStoredHabits();
+    const target=list.find((h)=>h.id===id);
+    if(!target)throw new Error('Habit not found.');
+    if(target.internId!==user.id)throw new Error('You do not have permission to edit this habit.');
+    const now=new Date().toISOString();
+    const next=writeStoredHabits(
+      list.map((h)=>h.id!==id?h:{...h,name:cleanName,description:description?.trim()||'',updatedAt:now}),
+    );
+    return filterInternMonthHabits(next,user.id,target.monthKey);
+  }
+  return (await api.patch(`${endpoints.habits}${id}/`,{name:cleanName,description:description?.trim()||''})).data;
+}
+
+/** @param {{user:import('../types/models').User,id:string}} payload @returns {Promise<import('../types/models').HabitRecord[]>} */
+export async function deleteHabit({user,id}){
+  assertIntern(user);
+  if(mock){
+    const list=readStoredHabits();
+    const target=list.find((h)=>h.id===id);
+    if(!target)throw new Error('Habit not found.');
+    if(target.internId!==user.id)throw new Error('You do not have permission to delete this habit.');
+    const next=writeStoredHabits(list.filter((h)=>h.id!==id));
+    return filterInternMonthHabits(next,user.id,target.monthKey);
+  }
+  return (await api.delete(`${endpoints.habits}${id}/`)).data;
+}
+
+/** @param {{user:import('../types/models').User,id:string,dateKey:string}} payload @returns {Promise<import('../types/models').HabitRecord[]>} */
+export async function toggleHabitDate({user,id,dateKey}){
+  assertIntern(user);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey||''))throw new Error('Invalid date.');
+  if(dateKey>getTodayKey())throw new Error('Future dates cannot be marked as completed.');
+  if(mock){
+    const list=readStoredHabits();
+    const target=list.find((h)=>h.id===id);
+    if(!target)throw new Error('Habit not found.');
+    if(target.internId!==user.id)throw new Error('You do not have permission to update this habit.');
+    if(!dateKey.startsWith(target.monthKey)){
+      throw new Error('Date does not belong to this habit month.');
+    }
+    const exists=target.completedDates.includes(dateKey);
+    const completedDates=exists
+      ?target.completedDates.filter((d)=>d!==dateKey)
+      :[...target.completedDates,dateKey].sort();
+    const next=writeStoredHabits(
+      list.map((h)=>h.id!==id?h:{...h,completedDates,updatedAt:new Date().toISOString()}),
+    );
+    return filterInternMonthHabits(next,user.id,target.monthKey);
+  }
+  return (await api.post(`${endpoints.habits}${id}/toggle/`,{dateKey})).data;
 }

@@ -11,3 +11,4 @@
 /** @typedef {{weekKey:string,weekNumber:number,dateRange:string,generatedAt:string,generatedBy:string,totalStudents:number,teams:ScrumTeam[]}} WeeklyScrumAllocation */
 /** @typedef {{id:string,stage:string,result:string,feedback:string,scheduledDate?:string,evaluatedBy:string,evaluatedAt:string}} PresentationEvaluation */
 /** @typedef {{id:string,internId:string,internName:string,internEmail:string,advisorName?:string,topic?:string,stage:string,status:string,scheduledDate?:string,retakeDate?:string,feedback?:string,completedAt?:string,history:PresentationEvaluation[],updatedAt:string}} PresentationRecord */
+/** @typedef {{id:string,internId:string,monthKey:string,name:string,description?:string,completedDates:string[],createdAt:string,updatedAt:string}} HabitRecord */

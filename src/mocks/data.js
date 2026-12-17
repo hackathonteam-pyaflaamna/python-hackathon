@@ -15,3 +15,25 @@ export const initialPresentations=[
   {id:'p4',internId:interns[3].id,internName:interns[3].name,internEmail:interns[3].email,advisorName:advisors[0].name,topic:'React State Architecture',stage:PRESENTATION_STAGES.TECHSPARK,status:PRESENTATION_STATUSES.READY_FOR_TECHSPARK,feedback:'Passed Mock with strong technical depth. Ready for Wednesday TechSpark.',history:[{id:'e3',stage:PRESENTATION_STAGES.INTERNAL,result:PRESENTATION_STATUSES.SELECTED_FOR_MOCK,feedback:'Great clarity.',scheduledDate:iso(-10),evaluatedBy:advisors[0].name,evaluatedAt:new Date(Date.now()-10*86400000).toISOString()},{id:'e4',stage:PRESENTATION_STAGES.MOCK,result:PRESENTATION_STATUSES.READY_FOR_TECHSPARK,feedback:'Passed Mock with strong technical depth.',scheduledDate:iso(-3),evaluatedBy:advisors[1].name,evaluatedAt:new Date(Date.now()-3*86400000).toISOString()}],updatedAt:new Date().toISOString()},
   {id:'p5',internId:interns[4].id,internName:interns[4].name,internEmail:interns[4].email,advisorName:advisors[1].name,topic:'Async Python & FastAPI',stage:PRESENTATION_STAGES.TECHSPARK,status:PRESENTATION_STATUSES.COMPLETED,scheduledDate:wednesdays[0]?.key,completedAt:new Date(Date.now()-86400000).toISOString(),feedback:'Delivered an outstanding TechSpark session.',history:[{id:'e5',stage:PRESENTATION_STAGES.INTERNAL,result:PRESENTATION_STATUSES.SELECTED_FOR_MOCK,feedback:'Well structured.',scheduledDate:iso(-14),evaluatedBy:advisors[1].name,evaluatedAt:new Date(Date.now()-14*86400000).toISOString()},{id:'e6',stage:PRESENTATION_STAGES.MOCK,result:PRESENTATION_STATUSES.READY_FOR_TECHSPARK,feedback:'Ready for Wednesday TechSpark.',scheduledDate:iso(-7),evaluatedBy:advisors[1].name,evaluatedAt:new Date(Date.now()-7*86400000).toISOString()},{id:'e7',stage:PRESENTATION_STAGES.TECHSPARK,result:PRESENTATION_STATUSES.COMPLETED,feedback:'Delivered an outstanding TechSpark session.',scheduledDate:wednesdays[0]?.key,evaluatedBy:advisors[1].name,evaluatedAt:new Date(Date.now()-86400000).toISOString()}],updatedAt:new Date().toISOString()},
 ];
+
+const nowDate=new Date();
+const currYear=nowDate.getFullYear();
+const currMonth=nowDate.getMonth()+1;
+const currDay=nowDate.getDate();
+const currMonthKey=`${currYear}-${String(currMonth).padStart(2,'0')}`;
+const prevMonthDate=new Date(currYear,currMonth-2,1);
+const prevYear=prevMonthDate.getFullYear();
+const prevMonth=prevMonthDate.getMonth()+1;
+const prevMonthKey=`${prevYear}-${String(prevMonth).padStart(2,'0')}`;
+const prevMonthDays=new Date(prevYear,prevMonth,0).getDate();
+const buildDates=(monthKey,maxDay,predicate)=>Array.from({length:maxDay},(_,idx)=>idx+1).filter(predicate).map((d)=>`${monthKey}-${String(d).padStart(2,'0')}`);
+
+export const initialHabits=[
+  {id:'hab-curr-1',internId:'i1',monthKey:currMonthKey,name:'Morning Coding Practice',description:'Solve 2 DSA or Python problems before 9:00 AM',completedDates:buildDates(currMonthKey,currDay,(d)=>d===currDay||d%2===1||d%5===0),createdAt:new Date(currYear,currMonth-1,1).toISOString(),updatedAt:nowDate.toISOString()},
+  {id:'hab-curr-2',internId:'i1',monthKey:currMonthKey,name:'Read Technical Docs',description:'20 minutes of official framework or language docs',completedDates:buildDates(currMonthKey,Math.max(0,currDay-1),(d)=>d%3!==0),createdAt:new Date(currYear,currMonth-1,1).toISOString(),updatedAt:nowDate.toISOString()},
+  {id:'hab-curr-3',internId:'i1',monthKey:currMonthKey,name:'English Speaking Prep',description:'Practice a 2-minute summary aloud for Morning Session',completedDates:buildDates(currMonthKey,Math.max(0,currDay-1),(d)=>d%2===0),createdAt:new Date(currYear,currMonth-1,1).toISOString(),updatedAt:nowDate.toISOString()},
+  {id:'hab-curr-4',internId:'i1',monthKey:currMonthKey,name:'Daily Revision Notes',description:'Write 3 key takeaways from today’s learning',completedDates:buildDates(currMonthKey,Math.max(0,currDay-1),(d)=>d%4===1||d%7===0),createdAt:new Date(currYear,currMonth-1,1).toISOString(),updatedAt:nowDate.toISOString()},
+  {id:'hab-prev-1',internId:'i1',monthKey:prevMonthKey,name:'Morning Coding Practice',description:'Solve 2 coding challenges every morning',completedDates:buildDates(prevMonthKey,prevMonthDays,(d)=>d%5!==0),createdAt:prevMonthDate.toISOString(),updatedAt:prevMonthDate.toISOString()},
+  {id:'hab-prev-2',internId:'i1',monthKey:prevMonthKey,name:'Read Technical Docs',description:'20 minutes of documentation reading',completedDates:buildDates(prevMonthKey,prevMonthDays,(d)=>d%3!==0),createdAt:prevMonthDate.toISOString(),updatedAt:prevMonthDate.toISOString()},
+  {id:'hab-prev-3',internId:'i1',monthKey:prevMonthKey,name:'Mock Presentation Prep',description:'Outline key slides and practice pacing',completedDates:buildDates(prevMonthKey,prevMonthDays,(d)=>d%2===1&&d<=23),createdAt:prevMonthDate.toISOString(),updatedAt:prevMonthDate.toISOString()},
+];
