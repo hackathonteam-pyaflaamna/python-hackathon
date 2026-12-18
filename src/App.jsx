@@ -8,6 +8,8 @@ import {
   ChartNoAxesCombined,
   Check,
   CheckSquare,
+  ChevronLeft,
+  ChevronRight,
   CircleHelp,
   ClipboardList,
   Clock3,
@@ -17,7 +19,7 @@ import {
   Home,
   LogOut,
   Menu,
-  MoreHorizontal,
+  Pencil,
   Presentation,
   Search,
   Settings,
@@ -42,17 +44,20 @@ import {
   createIntern,
   createSession,
   decideExtension,
+  deleteAdvisor,
   deleteHoliday,
+  deleteIntern,
   evaluatePresentation,
   generateScrumAllocation,
-  generateSessions,
   getAdvisors,
   getAnalytics,
   getAuditLogs,
   getCurrentUser,
   getDays,
+  getDaysPage,
   getHolidays,
   getInterns,
+  getInternsPage,
   getNotifications,
   getPickerState,
   getPresentations,
@@ -63,11 +68,16 @@ import {
   logoutUser,
   markAllNotificationsRead,
   markNotificationRead,
+  pickFromRequeue,
+  getRequeueList,
   removePresentationIntern,
   schedulePresentation,
   spinPicker,
   undoPicker,
+  updateAdvisor,
+  updateIntern,
   updatePickerAttendance,
+  updateSettings,
 } from './api';
 import { hasRole } from './auth/roles';
 import { PRESENTATION_STAGES, PRESENTATION_STATUSES, ROLES } from './lib/constants';
@@ -93,6 +103,7 @@ const roleMenus = {
     ['Morning Scrum', UsersRound, '/scrum'],
     ['Presentation', Presentation, '/presentation'],
     ['Requests', Clock3, '/requests'],
+    ['My Interns', Users, '/admin'],
     ['Analytics', ChartNoAxesCombined, '/analytics'],
   ],
   ADMIN: [
@@ -132,7 +143,7 @@ export default function App() {
   const days = useQuery({ queryKey: ['days'], queryFn: () => getDays(), enabled: authed }).data || [];
   const requests = useQuery({ queryKey: ['requests'], queryFn: getRequests, enabled: authed }).data || [];
   const advisors = useQuery({ queryKey: ['advisors'], queryFn: getAdvisors, enabled: isManager }).data || [];
-  const interns = useQuery({ queryKey: ['interns'], queryFn: getInterns, enabled: authed }).data || [];
+  const interns = useQuery({ queryKey: ['interns'], queryFn: () => getInterns(), enabled: authed }).data || [];
   const holidays = useQuery({ queryKey: ['holidays'], queryFn: getHolidays, enabled: authed }).data || [];
   const notifications = useQuery({ queryKey: ['notifications'], queryFn: getNotifications, enabled: authed }).data || [];
   const presentations = useQuery({ queryKey: ['presentations'], queryFn: getPresentations, enabled: authed }).data || [];
@@ -302,7 +313,16 @@ export default function App() {
             <Route path="/requests" element={<Requests {...ctx} />} />
             <Route path="/schedule" element={<Schedule {...ctx} />} />
             <Route path="/analytics" element={<Analytics {...ctx} />} />
-            <Route path="/admin" element={<Admin {...ctx} />} />
+            <Route
+              path="/admin"
+              element={
+                user.role === ROLES.ADMIN || user.role === ROLES.ADVISOR ? (
+                  <Admin {...ctx} />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
             <Route path="/notifications" element={<NotificationsPage {...ctx} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -837,6 +857,8 @@ function CalendarCard({ user, days, holidays, showToast }) {
   const [holidayType, setHolidayType] = useState('company');
   const [busy, setBusy] = useState(false);
 
+  const isWeeklyOffKey = (key) => localDate(key).getDay() === 0;
+
   const isAdmin = user?.role === ROLES.ADMIN;
   const year = monthCursor.getFullYear();
   const month = monthCursor.getMonth();
@@ -860,7 +882,7 @@ function CalendarCard({ user, days, holidays, showToast }) {
   const openDayModal = (key) => {
     const event = days.find((e) => e.date === key) || null;
     const holiday = holidays.find((h) => h.date === key) || null;
-    setSelectedDay({ key, event, holiday });
+    setSelectedDay({ key, event, holiday, isWeeklyOff: isWeeklyOffKey(key) });
     setHolidayName(holiday?.name || '');
     setHolidayType(holiday?.type || 'company');
   };
@@ -944,7 +966,8 @@ function CalendarCard({ user, days, holidays, showToast }) {
               const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
               const event = days.find((e) => e.date === key);
               const holiday = holidays.find((h) => h.date === key);
-              const isHoliday = Boolean(holiday) || event?.dayType === 'Holiday';
+              const isWeeklyOff = d.getDay() === 0;
+              const isHoliday = Boolean(holiday) || event?.dayType === 'Holiday' || isWeeklyOff;
               const own = !isHoliday && event?.slots?.some((s) => s.internId === user.id);
               const isToday = key === todayKey;
 
@@ -953,7 +976,15 @@ function CalendarCard({ user, days, holidays, showToast }) {
                   type="button"
                   key={key}
                   onClick={() => openDayModal(key)}
-                  title={holiday ? `Holiday: ${holiday.name}` : event ? `${event.dayType} (${event.status})` : key}
+                  title={
+                    holiday
+                      ? `Holiday: ${holiday.name}`
+                      : isWeeklyOff
+                        ? 'Weekly off (Holiday)'
+                        : event
+                          ? `${event.dayType} (${event.status})`
+                          : key
+                  }
                   className={`day-cell ${!inCurrentMonth ? 'dim' : ''} ${isToday ? 'today' : ''} ${own ? 'own-day' : ''} ${
                     isHoliday ? 'holiday-day' : ''
                   }`}
@@ -1011,7 +1042,15 @@ function CalendarCard({ user, days, holidays, showToast }) {
             <SectionTitle
               icon={CalendarDays}
               title={formatDate(selectedDay.key)}
-              subtitle={selectedDay.holiday ? `Holiday · ${selectedDay.holiday.type}` : selectedDay.event ? selectedDay.event.dayType : 'No session scheduled'}
+              subtitle={
+                selectedDay.holiday
+                  ? `Holiday · ${selectedDay.holiday.type}`
+                  : selectedDay.isWeeklyOff
+                    ? 'Weekly off (Sunday)'
+                    : selectedDay.event
+                      ? selectedDay.event.dayType
+                      : 'No session scheduled'
+              }
             />
             {selectedDay.holiday ? (
               <div className="pres-form">
@@ -1090,12 +1129,51 @@ function CalendarCard({ user, days, holidays, showToast }) {
 function Sessions({ user, days, interns, showToast }) {
   const queryClient = useQueryClient();
   const isManager = user.role === ROLES.ADMIN || user.role === ROLES.ADVISOR;
-  const display = days.slice(0, 5);
+  const SESSION_PAGE_SIZE = 5;
+  const [page, setPage] = useState(1);
+  const daysPageQuery = useQuery({
+    queryKey: ['days', 'page', page, SESSION_PAGE_SIZE],
+    queryFn: () => getDaysPage({ page, pageSize: SESSION_PAGE_SIZE }),
+    placeholderData: (prev) => prev,
+  });
+  const totalDays = daysPageQuery.data ? daysPageQuery.data.count : days.length;
+  const totalDayPages = Math.max(1, Math.ceil(totalDays / SESSION_PAGE_SIZE));
+  useEffect(() => {
+    if (page > totalDayPages) setPage(totalDayPages);
+  }, [page, totalDayPages]);
+  const display = daysPageQuery.data
+    ? daysPageQuery.data.results
+    : days.slice((page - 1) * SESSION_PAGE_SIZE, page * SESSION_PAGE_SIZE);
   const [assigning, setAssigning] = useState(null);
   const [selectedInternId, setSelectedInternId] = useState('');
+  const [requeuePickModal, setRequeuePickModal] = useState(null);
+  const [targetSlotKey, setTargetSlotKey] = useState('');
+  const [pickInternId, setPickInternId] = useState('');
+  const [pickingBusy, setPickingBusy] = useState(false);
+
+  const { data: requeueData } = useQuery({
+    queryKey: ['requeue'],
+    queryFn: getRequeueList,
+    enabled: isManager,
+  });
+
+  const candidates = requeueData?.candidates || [];
+  const targetSlots = requeueData?.targetSlots || [];
+  const prioritizedTargets = [
+    ...targetSlots.filter((s) => s.status === 'Postponed'),
+    ...targetSlots.filter((s) => s.status !== 'Postponed'),
+  ];
+
+  const invalidateSessionQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['days'] }),
+      queryClient.invalidateQueries({ queryKey: ['requeue'] }),
+      queryClient.invalidateQueries({ queryKey: ['analytics'] }),
+    ]);
+  };
 
   const handleRefresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['days'] });
+    await invalidateSessionQueries();
     showToast('Session plan refreshed');
   };
 
@@ -1108,7 +1186,7 @@ function Sessions({ user, days, interns, showToast }) {
         slotId: assigning.slotId,
         internId: selectedInternId || null,
       });
-      await queryClient.invalidateQueries({ queryKey: ['days'] });
+      await invalidateSessionQueries();
       setAssigning(null);
       showToast(selectedInternId ? 'Slot assigned' : 'Slot unassigned');
     } catch (err) {
@@ -1119,10 +1197,38 @@ function Sessions({ user, days, interns, showToast }) {
   const handleComplete = async (dayId, slotId, nextStatus) => {
     try {
       await completeSlot({ sessionId: dayId, slotId, status: nextStatus });
-      await queryClient.invalidateQueries({ queryKey: ['days'] });
+      await invalidateSessionQueries();
       showToast(`Slot marked ${nextStatus}`);
     } catch (err) {
       showToast(err?.message || 'Could not complete slot');
+    }
+  };
+
+  const openPickModal = ({ internId = '', slotKey = '' } = {}) => {
+    const defaultSlot = slotKey || (prioritizedTargets[0] ? `${prioritizedTargets[0].sessionId}::${prioritizedTargets[0].slotId}` : '');
+    setTargetSlotKey(defaultSlot);
+    setPickInternId(internId);
+    setRequeuePickModal({ mode: internId ? 'manual' : 'random' });
+  };
+
+  const handleConfirmRequeuePick = async (e) => {
+    e.preventDefault();
+    if (!targetSlotKey || pickingBusy) return;
+    const [sessionId, slotId] = targetSlotKey.split('::');
+    setPickingBusy(true);
+    try {
+      const res = await pickFromRequeue({
+        sessionId,
+        slotId,
+        internId: pickInternId || undefined,
+      });
+      await invalidateSessionQueries();
+      setRequeuePickModal(null);
+      showToast(`Picked ${res.pickedInternName} for the slot`);
+    } catch (err) {
+      showToast(err?.message || 'Could not pick intern');
+    } finally {
+      setPickingBusy(false);
     }
   };
 
@@ -1138,6 +1244,63 @@ function Sessions({ user, days, interns, showToast }) {
           </button>
         }
       />
+
+      {isManager && (
+        <Card className="queue-card" style={{ marginBottom: 20 }}>
+          <SectionTitle
+            icon={Clock3}
+            title="Postponed & Needs Improvement"
+            subtitle="Pick interns from postponed sessions or Needs Improvement presentations to fill postponed/open slots"
+            count={candidates.length}
+            action={
+              candidates.length > 0 &&
+              prioritizedTargets.length > 0 && (
+                <button type="button" className="primary small-btn" onClick={() => openPickModal()}>
+                  <Shuffle size={14} /> Pick for postponed slot
+                </button>
+              )
+            }
+          />
+          {candidates.length ? (
+            candidates.map((c) => (
+              <div className="people-row" key={c.internId}>
+                <div className="avatar small-avatar">
+                  {c.internName
+                    .split(' ')
+                    .map((v) => v[0])
+                    .join('')}
+                </div>
+                <div className="people-name">
+                  <b>{c.internName}</b>
+                  <small>{c.advisorName || 'No advisor'}</small>
+                </div>
+                <div className="inline-actions" style={{ flexWrap: 'wrap' }}>
+                  {c.sources.map((src, idx) => (
+                    <Pill key={idx} tone={src.kind === 'postponed' ? 'amber' : 'violet'}>
+                      {src.label}
+                    </Pill>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="approve-btn"
+                  disabled={prioritizedTargets.length === 0}
+                  onClick={() => openPickModal({ internId: c.internId })}
+                >
+                  Pick for slot <span>→</span>
+                </button>
+              </div>
+            ))
+          ) : (
+            <Empty
+              icon={Clock3}
+              title="No postponed or needs-improvement interns"
+              body="Interns marked Postponed on a session slot or Needs Improvement in Presentations will appear here."
+            />
+          )}
+        </Card>
+      )}
+
       {display.length === 0 ? (
         <Card>
           <Empty icon={CalendarDays} title="No session days created yet" body="Admins can create or generate session days from the Schedule page." />
@@ -1190,59 +1353,96 @@ function Sessions({ user, days, interns, showToast }) {
                   <span>STATUS</span>
                   {isManager && <span>ACTION</span>}
                 </div>
-                {day.slots.map((s, i) => (
-                  <div className="slot-line" key={s.id}>
-                    <div className="slot-name">
-                      <span className="slot-num">{String(i + 1).padStart(2, '0')}</span>
-                      <b>{s.type}</b>
-                    </div>
-                    <div className="assigned-name">
-                      {s.internId === user.id ? (
-                        <>
-                          <b>{s.internName}</b>
-                          <span className="you-tag">YOU</span>
-                        </>
-                      ) : isManager ? (
-                        s.internName || <span className="muted">Unassigned</span>
-                      ) : s.assigned ? (
-                        'Assigned'
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </div>
-                    <div className="advisor-tag">{s.advisorName || '—'}</div>
-                    <Pill tone={s.status === 'Assigned' || s.status === 'Presented' ? 'green' : s.status === 'Unassigned' ? 'gray' : 'blue'}>
-                      {s.status}
-                    </Pill>
-                    {isManager && (
-                      <div className="slot-actions">
-                        {day.status !== 'Locked' && day.dayType !== 'Holiday' ? (
+                {day.slots.map((s, i) => {
+                  const canEditSlot =
+                    day.status !== 'Locked' &&
+                    day.dayType !== 'Holiday' &&
+                    (day.status !== 'Completed' || s.status === 'Postponed');
+                  return (
+                    <div className="slot-line" key={s.id}>
+                      <div className="slot-name">
+                        <span className="slot-num">{String(i + 1).padStart(2, '0')}</span>
+                        <b>{s.type}</b>
+                      </div>
+                      <div className="assigned-name">
+                        {s.internId === user.id ? (
                           <>
-                            <button
-                              className="text-button"
-                              onClick={() => {
-                                setAssigning({ dayId: day.id, slotId: s.id, type: s.type });
-                                setSelectedInternId(s.internId || '');
-                              }}
-                            >
-                              {s.internId ? 'Reassign' : 'Assign'}
-                            </button>
-                            {s.internId && s.status !== 'Presented' && (
-                              <button className="text-button" onClick={() => handleComplete(day.id, s.id, 'presented')}>
-                                Mark presented
-                              </button>
-                            )}
+                            <b>{s.internName}</b>
+                            <span className="you-tag">YOU</span>
                           </>
+                        ) : isManager ? (
+                          s.internName || <span className="muted">Unassigned</span>
+                        ) : s.assigned ? (
+                          'Assigned'
                         ) : (
                           <span className="muted">—</span>
                         )}
                       </div>
-                    )}
-                  </div>
-                ))}
+                      <div className="advisor-tag">{s.advisorName || '—'}</div>
+                      <Pill
+                        tone={
+                          s.status === 'Assigned' || s.status === 'Presented'
+                            ? 'green'
+                            : s.status === 'Postponed'
+                              ? 'amber'
+                              : s.status === 'Unassigned'
+                                ? 'gray'
+                                : 'blue'
+                        }
+                      >
+                        {s.status}
+                      </Pill>
+                      {isManager && (
+                        <div className="slot-actions">
+                          {canEditSlot ? (
+                            <>
+                              <button
+                                className="text-button"
+                                onClick={() => {
+                                  setAssigning({ dayId: day.id, slotId: s.id, type: s.type });
+                                  setSelectedInternId(s.internId || '');
+                                }}
+                              >
+                                {s.internId ? 'Reassign' : 'Assign'}
+                              </button>
+                              {(s.status === 'Postponed' || !s.internId) && candidates.length > 0 && (
+                                <button
+                                  className="text-button"
+                                  onClick={() => openPickModal({ slotKey: `${day.id}::${s.id}` })}
+                                >
+                                  Pick from queue
+                                </button>
+                              )}
+                              {s.internId && s.status !== 'Presented' && (
+                                <button className="text-button" onClick={() => handleComplete(day.id, s.id, 'presented')}>
+                                  Mark presented
+                                </button>
+                              )}
+                              {s.internId && s.status !== 'Presented' && s.status !== 'Postponed' && (
+                                <button className="text-button" onClick={() => handleComplete(day.id, s.id, 'postponed')}>
+                                  Postpone
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </Card>
           ))}
+          <PaginationBar
+            page={page}
+            pageSize={SESSION_PAGE_SIZE}
+            totalCount={totalDays}
+            onPageChange={setPage}
+            isFetching={daysPageQuery.isFetching}
+            label="session days"
+          />
         </div>
       )}
 
@@ -1270,6 +1470,50 @@ function Sessions({ user, days, interns, showToast }) {
                 </button>
                 <button type="submit" className="primary">
                   Save
+                </button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {requeuePickModal && (
+        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
+          <Card className="scrum-modal">
+            <SectionTitle
+              icon={Shuffle}
+              title="Pick intern for postponed/open slot"
+              subtitle="Choose a target slot and either pick an intern or pick randomly from the list"
+            />
+            <form className="pres-form" onSubmit={handleConfirmRequeuePick}>
+              <label className="field-label">
+                Target slot
+                <select value={targetSlotKey} onChange={(e) => setTargetSlotKey(e.target.value)} required>
+                  {prioritizedTargets.map((s) => (
+                    <option key={`${s.sessionId}::${s.slotId}`} value={`${s.sessionId}::${s.slotId}`}>
+                      {formatDate(s.date)} · {s.type} ({s.status}
+                      {s.internName ? ` — ${s.internName}` : ''})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-label">
+                Intern from queue
+                <select value={pickInternId} onChange={(e) => setPickInternId(e.target.value)}>
+                  <option value="">Random pick from Postponed & Needs Improvement list</option>
+                  {candidates.map((c) => (
+                    <option key={c.internId} value={c.internId}>
+                      {c.internName} ({c.sources.map((src) => src.kind === 'postponed' ? 'Postponed' : 'Needs Improvement').join(', ')})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="scrum-modal-actions">
+                <button type="button" className="secondary" onClick={() => setRequeuePickModal(null)} disabled={pickingBusy}>
+                  Cancel
+                </button>
+                <button type="submit" className="primary" disabled={!targetSlotKey || pickingBusy}>
+                  <Shuffle size={15} /> {pickingBusy ? 'Picking...' : pickInternId ? 'Assign selected intern' : 'Random pick'}
                 </button>
               </div>
             </form>
@@ -1636,7 +1880,7 @@ function Requests({ user, days, requests, showToast }) {
             </label>
             <div className="form-note">
               <CircleHelp size={17} />
-              <span>If approved, you'll move to the end of this cycle's rotation. Your slot will be reassigned.</span>
+              <span>If approved, you’ll move to the end of this cycle’s rotation. Your slot will be reassigned.</span>
             </div>
             <button className="primary" disabled={!reason || !selectedDate || busy} onClick={handleSubmit}>
               {busy ? 'Sending...' : 'Send request'} <span>→</span>
@@ -1803,43 +2047,145 @@ function Schedule({ user, days, interns, showToast }) {
   );
 }
 
-function Admin({ advisors, interns, holidays, showToast }) {
+function Admin({ user, advisors, interns, holidays, showToast }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState('Advisors');
-  const [addModal, setAddModal] = useState(null);
+  const isAdmin = user?.role === ROLES.ADMIN;
+  const availableTabs = isAdmin ? ['Advisors', 'Interns', 'Holidays', 'Settings', 'Audit log'] : ['Interns', 'Audit log'];
+  const [tab, setTab] = useState(isAdmin ? 'Advisors' : 'Interns');
+  const [formModal, setFormModal] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [advisorId, setAdvisorId] = useState('');
+  const [rotationOrder, setRotationOrder] = useState('');
+  const [active, setActive] = useState(true);
   const [holDate, setHolDate] = useState('');
   const [holType, setHolType] = useState('company');
+  const [busy, setBusy] = useState(false);
 
-  const settings = useQuery({ queryKey: ['settings'], queryFn: getSettings }).data;
+  const settings = useQuery({ queryKey: ['settings'], queryFn: getSettings, enabled: isAdmin }).data;
   const auditLogs = useQuery({ queryKey: ['audit-log'], queryFn: () => getAuditLogs(), enabled: tab === 'Audit log' }).data || [];
+  const INTERN_PAGE_SIZE = 10;
+  const [internPage, setInternPage] = useState(1);
+  const internsPageQuery = useQuery({
+    queryKey: ['interns', 'page', internPage, INTERN_PAGE_SIZE],
+    queryFn: () => getInternsPage({ page: internPage, pageSize: INTERN_PAGE_SIZE }),
+    enabled: tab === 'Interns',
+    placeholderData: (prev) => prev,
+  });
+  const totalInterns = internsPageQuery.data ? internsPageQuery.data.count : interns.length;
+  const totalInternPages = Math.max(1, Math.ceil(totalInterns / INTERN_PAGE_SIZE));
+  useEffect(() => {
+    if (internPage > totalInternPages) setInternPage(totalInternPages);
+  }, [internPage, totalInternPages]);
+  const pagedInterns = internsPageQuery.data
+    ? internsPageQuery.data.results
+    : interns.slice((internPage - 1) * INTERN_PAGE_SIZE, internPage * INTERN_PAGE_SIZE);
 
-  const handleAdd = async (e) => {
+  const openCreateModal = (kind) => {
+    setFormModal({ kind, mode: 'create', target: null });
+    setName('');
+    setEmail('');
+    setPassword('');
+    setAdvisorId(isAdmin ? advisors[0]?.id || '' : user.id);
+    setRotationOrder('');
+    setActive(true);
+    setHolDate('');
+    setHolType('company');
+  };
+
+  const openEditModal = (kind, record) => {
+    setFormModal({ kind, mode: 'edit', target: record });
+    setName(record.name || '');
+    setEmail(record.email || '');
+    setPassword('');
+    setAdvisorId(record.advisorId || '');
+    setRotationOrder(record.rotationOrder ? String(record.rotationOrder) : '');
+    setActive(record.active !== false);
+  };
+
+  const refreshPeopleQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['advisors'] }),
+      queryClient.invalidateQueries({ queryKey: ['interns'] }),
+      queryClient.invalidateQueries({ queryKey: ['days'] }),
+      queryClient.invalidateQueries({ queryKey: ['presentations'] }),
+      queryClient.invalidateQueries({ queryKey: ['analytics'] }),
+    ]);
+  };
+
+  const handleSave = async (e) => {
     e.preventDefault();
+    if (!formModal || busy) return;
+    setBusy(true);
     try {
-      if (addModal === 'advisor') {
-        await createAdvisor({ name, email, password });
-        await queryClient.invalidateQueries({ queryKey: ['advisors'] });
-        showToast('Advisor added');
-      } else if (addModal === 'intern') {
-        await createIntern({ name, email, password, advisorId: advisorId || advisors[0]?.id });
-        await queryClient.invalidateQueries({ queryKey: ['interns'] });
-        showToast('Intern added');
-      } else if (addModal === 'holiday') {
+      if (formModal.kind === 'advisor') {
+        if (formModal.mode === 'create') {
+          await createAdvisor({ name, email, password });
+          showToast('Advisor added');
+        } else {
+          await updateAdvisor({ id: formModal.target.id, name, email, password: password || undefined, active });
+          showToast('Advisor updated');
+        }
+        await refreshPeopleQueries();
+      } else if (formModal.kind === 'intern') {
+        if (formModal.mode === 'create') {
+          await createIntern({
+            name,
+            email,
+            password,
+            advisorId: isAdmin ? advisorId || null : user.id,
+            rotationOrder: rotationOrder || undefined,
+            active,
+          });
+          showToast('Intern added');
+        } else {
+          await updateIntern({
+            id: formModal.target.id,
+            name,
+            email,
+            password: password || undefined,
+            ...(isAdmin ? { advisorId: advisorId || null } : {}),
+            rotationOrder: rotationOrder || undefined,
+            active,
+          });
+          showToast('Intern updated');
+        }
+        await refreshPeopleQueries();
+      } else if (formModal.kind === 'holiday') {
         await createHoliday({ date: holDate, name, type: holType });
-        await queryClient.invalidateQueries({ queryKey: ['holidays'] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['holidays'] }),
+          queryClient.invalidateQueries({ queryKey: ['days'] }),
+        ]);
         showToast('Holiday added');
       }
-      setAddModal(null);
-      setName('');
-      setEmail('');
-      setPassword('');
-      setHolDate('');
+      setFormModal(null);
     } catch (err) {
       showToast(err?.message || 'Action failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || busy) return;
+    setBusy(true);
+    try {
+      if (deleteTarget.kind === 'advisor') {
+        await deleteAdvisor(deleteTarget.record.id);
+        showToast('Advisor deleted');
+      } else {
+        await deleteIntern(deleteTarget.record.id);
+        showToast('Intern deleted');
+      }
+      await refreshPeopleQueries();
+      setDeleteTarget(null);
+    } catch (err) {
+      showToast(err?.message || 'Could not delete record');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -1856,17 +2202,18 @@ function Admin({ advisors, interns, holidays, showToast }) {
   return (
     <>
       <PageHeading
-        eyebrow="ADMINISTRATION"
-        title="People & settings"
-        subtitle="Manage your team, advisor queue and session rules."
+        eyebrow={isAdmin ? 'ADMINISTRATION' : 'MY GROUP'}
+        title={isAdmin ? 'People & settings' : 'My interns'}
+        subtitle={
+          isAdmin
+            ? 'Manage your team, advisor queue and session rules.'
+            : 'Add, edit, and manage interns in your advisor group.'
+        }
         action={
           ['Advisors', 'Interns', 'Holidays'].includes(tab) && (
             <button
               className="primary"
-              onClick={() => {
-                setAdvisorId(advisors[0]?.id || '');
-                setAddModal(tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday');
-              }}
+              onClick={() => openCreateModal(tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday')}
             >
               + Add {tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday'}
             </button>
@@ -1874,7 +2221,7 @@ function Admin({ advisors, interns, holidays, showToast }) {
         }
       />
       <div className="tabs">
-        {['Advisors', 'Interns', 'Holidays', 'Settings', 'Audit log'].map((x) => (
+        {availableTabs.map((x) => (
           <button onClick={() => setTab(x)} className={tab === x ? 'selected' : ''} key={x}>
             {x}
           </button>
@@ -1882,49 +2229,102 @@ function Admin({ advisors, interns, holidays, showToast }) {
       </div>
       <Card>
         <SectionTitle
-          icon={tab === 'Advisors' ? Users : tab === 'Holidays' ? CalendarDays : Settings}
+          icon={tab === 'Advisors' || tab === 'Interns' ? Users : tab === 'Holidays' ? CalendarDays : Settings}
           title={tab}
-          subtitle={tab === 'Advisors' ? 'Advisor queue order and group overview' : `Manage ${tab.toLowerCase()} for Bridgeon`}
+          subtitle={
+            tab === 'Advisors'
+              ? 'Advisor queue order and group overview'
+              : tab === 'Interns'
+                ? isAdmin
+                  ? 'Manage all interns across advisor groups'
+                  : 'Interns assigned to your advisor group'
+                : `Manage ${tab.toLowerCase()} for Bridgeon`
+          }
+          count={tab === 'Advisors' ? advisors.length : tab === 'Interns' ? totalInterns : undefined}
         />
-        {tab === 'Advisors' ? (
-          advisors.map((a, i) => (
-            <div className="people-row" key={a.id}>
-              <div className="drag-handle">#{a.queueOrder}</div>
-              <div className="avatar">
-                {a.name
-                  .split(' ')
-                  .map((x) => x[0])
-                  .join('')}
+        {tab === 'Advisors' && isAdmin ? (
+          advisors.length ? (
+            advisors.map((a, i) => (
+              <div className="people-row" key={a.id}>
+                <div className="drag-handle">#{a.queueOrder}</div>
+                <div className="avatar">
+                  {a.name
+                    .split(' ')
+                    .map((x) => x[0])
+                    .join('')}
+                </div>
+                <div className="people-name">
+                  <b>{a.name}</b>
+                  <small>{a.email}</small>
+                </div>
+                <Pill tone={a.active ? 'green' : 'gray'}>{a.active ? (i === 0 ? 'Active first' : 'Active') : 'Inactive'}</Pill>
+                <div className="people-count">
+                  <b>{a.internCount}</b>
+                  <small>interns</small>
+                </div>
+                <div className="inline-actions">
+                  <button type="button" className="secondary small-btn" onClick={() => openEditModal('advisor', a)}>
+                    <Pencil size={13} /> Edit
+                  </button>
+                  {a.id !== user.id && (
+                    <button
+                      type="button"
+                      className="decline-btn small-btn"
+                      onClick={() => setDeleteTarget({ kind: 'advisor', record: a })}
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="people-name">
-                <b>{a.name}</b>
-                <small>{a.email}</small>
-              </div>
-              <Pill tone={a.active ? 'green' : 'gray'}>{a.active ? (i === 0 ? 'Active first' : 'Active') : 'Inactive'}</Pill>
-              <div className="people-count">
-                <b>{a.internCount}</b>
-                <small>interns</small>
-              </div>
-            </div>
-          ))
+            ))
+          ) : (
+            <Empty icon={Users} title="No advisors yet" body="Click + Add advisor to create an advisor account." />
+          )
         ) : tab === 'Interns' ? (
-          interns.map((i) => (
-            <div className="people-row" key={i.id}>
-              <div className="avatar">
-                {i.name
-                  .split(' ')
-                  .map((x) => x[0])
-                  .join('')}
-              </div>
-              <div className="people-name">
-                <b>{i.name}</b>
-                <small>{i.email}</small>
-              </div>
-              <span className="advisor-tag">{i.advisorName || 'Unassigned'}</span>
-              <Pill tone={i.active ? 'green' : 'gray'}>{i.active ? 'Active' : 'Inactive'}</Pill>
-            </div>
-          ))
-        ) : tab === 'Holidays' ? (
+          pagedInterns.length ? (
+            <>
+              {pagedInterns.map((i) => (
+                <div className="people-row" key={i.id}>
+                  <div className="avatar">
+                    {i.name
+                      .split(' ')
+                      .map((x) => x[0])
+                      .join('')}
+                  </div>
+                  <div className="people-name">
+                    <b>{i.name}</b>
+                    <small>{i.email}</small>
+                  </div>
+                  <span className="advisor-tag">{i.advisorName || 'Unassigned'}</span>
+                  <Pill tone={i.active ? 'green' : 'gray'}>{i.active ? 'Active' : 'Inactive'}</Pill>
+                  <div className="inline-actions">
+                    <button type="button" className="secondary small-btn" onClick={() => openEditModal('intern', i)}>
+                      <Pencil size={13} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="decline-btn small-btn"
+                      onClick={() => setDeleteTarget({ kind: 'intern', record: i })}
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <PaginationBar
+                page={internPage}
+                pageSize={INTERN_PAGE_SIZE}
+                totalCount={totalInterns}
+                onPageChange={setInternPage}
+                isFetching={internsPageQuery.isFetching}
+                label="interns"
+              />
+            </>
+          ) : (
+            <Empty icon={Users} title="No interns yet" body="Click + Add intern to add a student to your group." />
+          )
+        ) : tab === 'Holidays' && isAdmin ? (
           <div className="holiday-list">
             {holidays.length ? (
               holidays.map((h) => (
@@ -1944,18 +2344,40 @@ function Admin({ advisors, interns, holidays, showToast }) {
               <Empty icon={CalendarDays} title="No holidays added" body="Add holidays to block sessions on off days." />
             )}
           </div>
-        ) : tab === 'Settings' ? (
+        ) : tab === 'Settings' && isAdmin ? (
           <div className="settings-list">
             {[
               ['Extension limit', `${settings?.extensionLimit ?? 2} requests per cycle`],
               ['Notice period', `${settings?.noticePeriodHours ?? 24} hours`],
               ['Normal day template', `${settings?.normalSlotTypes?.length ?? 9} slots`],
               ['Random pick day', `${settings?.randomSlotTypes?.length ?? 6} slots`],
-              ['Working days', `${settings?.workingDays?.length ?? 5} days / week`],
+              [
+                'Working days',
+                (settings?.workingDays || [0, 1, 2, 3, 4, 5])
+                  .map((d) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d])
+                  .join(', '),
+              ],
             ].map((x) => (
               <div key={x[0]}>
                 <b>{x[0]}</b>
                 <span>{x[1]}</span>
+                {x[0] === 'Working days' && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={async () => {
+                      try {
+                        await updateSettings({ working_days: [0, 1, 2, 3, 4, 5] });
+                        await queryClient.invalidateQueries({ queryKey: ['settings'] });
+                        showToast('Working days updated to Monday – Saturday');
+                      } catch (err) {
+                        showToast(err?.message || 'Could not update working days');
+                      }
+                    }}
+                  >
+                    Set Mon–Sat
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -1984,35 +2406,69 @@ function Admin({ advisors, interns, holidays, showToast }) {
         )}
       </Card>
 
-      {addModal && (
+      {formModal && (
         <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
           <Card className="scrum-modal">
-            <SectionTitle icon={Users} title={`Add ${addModal}`} subtitle="Saved directly to the database" />
-            <form className="pres-form" onSubmit={handleAdd}>
+            <SectionTitle
+              icon={Users}
+              title={`${formModal.mode === 'create' ? 'Add' : 'Edit'} ${formModal.kind}`}
+              subtitle="Saved directly to the database"
+            />
+            <form className="pres-form" onSubmit={handleSave}>
               <label className="field-label">
                 Name
                 <input type="text" value={name} onChange={(e) => setName(e.target.value)} required />
               </label>
-              {addModal !== 'holiday' ? (
+              {formModal.kind !== 'holiday' ? (
                 <>
                   <label className="field-label">
                     Email
                     <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
                   </label>
                   <label className="field-label">
-                    Password
-                    <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+                    {formModal.mode === 'edit' ? (
+                      <>
+                        New password <span className="optional">OPTIONAL</span>
+                      </>
+                    ) : (
+                      'Password'
+                    )}
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required={formModal.mode === 'create'}
+                      placeholder={formModal.mode === 'edit' ? 'Leave blank to keep current password' : ''}
+                    />
                   </label>
-                  {addModal === 'intern' && (
+                  {formModal.kind === 'intern' && isAdmin && (
                     <label className="field-label">
                       Advisor
                       <select value={advisorId} onChange={(e) => setAdvisorId(e.target.value)}>
+                        <option value="">Unassigned</option>
                         {advisors.map((a) => (
                           <option key={a.id} value={a.id}>
                             {a.name}
                           </option>
                         ))}
                       </select>
+                    </label>
+                  )}
+                  {formModal.kind === 'intern' && formModal.mode === 'edit' && (
+                    <label className="field-label">
+                      Rotation order
+                      <input
+                        type="number"
+                        min={1}
+                        value={rotationOrder}
+                        onChange={(e) => setRotationOrder(e.target.value)}
+                      />
+                    </label>
+                  )}
+                  {formModal.mode === 'edit' && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+                      <span>Active account</span>
                     </label>
                   )}
                 </>
@@ -2033,14 +2489,40 @@ function Admin({ advisors, interns, holidays, showToast }) {
                 </>
               )}
               <div className="scrum-modal-actions">
-                <button type="button" className="secondary" onClick={() => setAddModal(null)}>
+                <button type="button" className="secondary" onClick={() => setFormModal(null)} disabled={busy}>
                   Cancel
                 </button>
-                <button type="submit" className="primary">
-                  Save
+                <button type="submit" className="primary" disabled={busy}>
+                  {busy ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </form>
+          </Card>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
+          <Card className="scrum-modal">
+            <SectionTitle
+              icon={Trash2}
+              title={`Delete ${deleteTarget.kind}?`}
+              subtitle={deleteTarget.record.name}
+            />
+            <p className="scrum-modal-copy">
+              Are you sure you want to permanently delete <b>{deleteTarget.record.name}</b> ({deleteTarget.record.email})?
+              {deleteTarget.kind === 'advisor'
+                ? ' Interns currently assigned to this advisor will become unassigned.'
+                : ' All personal records for this intern will be removed.'}
+            </p>
+            <div className="scrum-modal-actions">
+              <button type="button" className="secondary" onClick={() => setDeleteTarget(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button type="button" className="decline-btn" onClick={handleConfirmDelete} disabled={busy}>
+                {busy ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
           </Card>
         </div>
       )}
@@ -2359,7 +2841,10 @@ function PresentationPage({ user, interns, showToast }) {
   const [confirmAction, setConfirmAction] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const syncList = (next) => queryClient.setQueryData(['presentations'], next);
+  const syncList = (next) => {
+    queryClient.setQueryData(['presentations'], next);
+    queryClient.invalidateQueries({ queryKey: ['requeue'] });
+  };
 
   if (!canManage) {
     const myRecord = presentations.find((p) => p.internId === user.id);
@@ -3045,6 +3530,41 @@ function PresentationPage({ user, interns, showToast }) {
           </Card>
         </div>
       )}
+    </div>
+  );
+}
+
+function PaginationBar({ page, pageSize, totalCount, onPageChange, isFetching, label = 'items' }) {
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  if (totalCount === 0 || totalPages <= 1) return null;
+  const start = (page - 1) * pageSize + 1;
+  const end = Math.min(page * pageSize, totalCount);
+  return (
+    <div className="pagination-bar" role="navigation" aria-label={`${label} pagination`}>
+      <span className="pagination-info">
+        Showing {start}–{end} of {totalCount} {label}
+      </span>
+      <div className="pagination-controls">
+        <button
+          type="button"
+          className="secondary small-btn"
+          disabled={page <= 1 || isFetching}
+          onClick={() => onPageChange((p) => Math.max(1, p - 1))}
+        >
+          <ChevronLeft size={14} /> Previous
+        </button>
+        <span className="pagination-status">
+          Page {page} of {totalPages}
+        </span>
+        <button
+          type="button"
+          className="secondary small-btn"
+          disabled={page >= totalPages || isFetching}
+          onClick={() => onPageChange((p) => Math.min(totalPages, p + 1))}
+        >
+          Next <ChevronRight size={14} />
+        </button>
+      </div>
     </div>
   );
 }

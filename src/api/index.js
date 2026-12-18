@@ -29,6 +29,8 @@ export const endpoints = {
   scrumGenerate: '/scrum/teams/generate/',
   presentations: '/presentations/',
   habits: '/habits/',
+  requeue: '/requeue/',
+  requeuePick: '/requeue/pick/',
 };
 
 async function requestOrThrow(fn, fallbackMsg) {
@@ -69,9 +71,37 @@ export async function logoutUser() {
   }
 }
 
+function toPagedResult(data, page, pageSize) {
+  if (Array.isArray(data)) {
+    const start = (page - 1) * pageSize;
+    return {
+      count: data.length,
+      next: start + pageSize < data.length ? String(page + 1) : null,
+      previous: page > 1 ? String(page - 1) : null,
+      results: data.slice(start, start + pageSize),
+    };
+  }
+  return {
+    count: data?.count ?? 0,
+    next: data?.next ?? null,
+    previous: data?.previous ?? null,
+    results: Array.isArray(data?.results) ? data.results : [],
+  };
+}
+
 /** @returns {Promise<import('../types/models').SessionDay[]>} */
 export async function getDays(params) {
-  return (await api.get(endpoints.sessions, { params })).data;
+  const extra = params && typeof params === 'object' && !('queryKey' in params) ? params : {};
+  const { data } = await api.get(endpoints.sessions, { params: { all: true, ...extra } });
+  return Array.isArray(data) ? data : data?.results || [];
+}
+
+/** @returns {Promise<{count:number,next:string|null,previous:string|null,results:import('../types/models').SessionDay[]}>} */
+export async function getDaysPage({ page = 1, pageSize = 5, ...params } = {}) {
+  const { data } = await api.get(endpoints.sessions, {
+    params: { page, page_size: pageSize, ...params },
+  });
+  return toPagedResult(data, page, pageSize);
 }
 
 export async function createSession({ date, dayType = 'normal' }) {
@@ -163,10 +193,22 @@ export async function createAdvisor({ name, email, password }) {
   );
 }
 
-export async function updateAdvisor({ id, ...payload }) {
+export async function updateAdvisor({ id, name, email, password, active }) {
+  const payload = {};
+  if (name !== undefined) payload.name = name;
+  if (email !== undefined) payload.email = email;
+  if (password) payload.password = password;
+  if (active !== undefined) payload.active = active;
   return requestOrThrow(
     async () => (await api.patch(`${endpoints.advisors}${id}/`, payload)).data,
     'Could not update advisor.',
+  );
+}
+
+export async function deleteAdvisor(id) {
+  return requestOrThrow(
+    async () => (await api.delete(`${endpoints.advisors}${id}/`)).data,
+    'Could not delete advisor.',
   );
 }
 
@@ -178,8 +220,18 @@ export async function reorderAdvisors(orderedIds) {
 }
 
 /** @returns {Promise<import('../types/models').Intern[]>} */
-export async function getInterns() {
-  return (await api.get(endpoints.interns)).data;
+export async function getInterns(params) {
+  const extra = params && typeof params === 'object' && !('queryKey' in params) ? params : {};
+  const { data } = await api.get(endpoints.interns, { params: { all: true, ...extra } });
+  return Array.isArray(data) ? data : data?.results || [];
+}
+
+/** @returns {Promise<{count:number,next:string|null,previous:string|null,results:import('../types/models').Intern[]}>} */
+export async function getInternsPage({ page = 1, pageSize = 10, ...params } = {}) {
+  const { data } = await api.get(endpoints.interns, {
+    params: { page, page_size: pageSize, ...params },
+  });
+  return toPagedResult(data, page, pageSize);
 }
 
 export async function createIntern({ name, email, password, advisorId, rotationOrder, active = true }) {
@@ -190,8 +242,8 @@ export async function createIntern({ name, email, password, advisorId, rotationO
           name,
           email,
           password,
-          advisor_id: advisorId || null,
-          ...(rotationOrder ? { rotation_order: rotationOrder } : {}),
+          ...(advisorId ? { advisor_id: advisorId } : {}),
+          ...(rotationOrder ? { rotation_order: Number(rotationOrder) } : {}),
           active,
         })
       ).data,
@@ -205,11 +257,18 @@ export async function updateIntern({ id, name, email, password, advisorId, rotat
   if (email !== undefined) payload.email = email;
   if (password) payload.password = password;
   if (advisorId !== undefined) payload.advisor_id = advisorId || null;
-  if (rotationOrder !== undefined) payload.rotation_order = rotationOrder;
+  if (rotationOrder !== undefined && rotationOrder !== '') payload.rotation_order = Number(rotationOrder);
   if (active !== undefined) payload.active = active;
   return requestOrThrow(
     async () => (await api.patch(`${endpoints.interns}${id}/`, payload)).data,
     'Could not update intern.',
+  );
+}
+
+export async function deleteIntern(id) {
+  return requestOrThrow(
+    async () => (await api.delete(`${endpoints.interns}${id}/`)).data,
+    'Could not delete intern.',
   );
 }
 
@@ -262,6 +321,28 @@ export async function getAuditLogs(params) {
 
 export async function getAnalytics(params) {
   return (await api.get(endpoints.analytics, { params })).data;
+}
+
+export async function getRequeueList() {
+  return requestOrThrow(
+    async () => (await api.get(endpoints.requeue)).data,
+    'Could not load postponed and needs-improvement list.',
+  );
+}
+
+export async function pickFromRequeue({ sessionId, slotId, internId, reason = '' }) {
+  return requestOrThrow(
+    async () =>
+      (
+        await api.post(endpoints.requeuePick, {
+          session_id: sessionId,
+          slot_id: slotId,
+          ...(internId ? { intern_id: internId } : {}),
+          reason,
+        })
+      ).data,
+    'Could not pick intern for slot.',
+  );
 }
 
 export async function getPickerState(date) {
