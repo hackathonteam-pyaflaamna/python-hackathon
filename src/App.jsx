@@ -1553,20 +1553,17 @@ function Sessions({ user, days, interns, showToast }) {
                               <button
                                 className="text-button"
                                 onClick={() => {
-                                  setAssigning({ dayId: day.id, slotId: s.id, type: s.type });
+                                  setAssigning({
+                                    dayId: day.id,
+                                    slotId: s.id,
+                                    type: s.type,
+                                    canPickFromQueue: (s.status === 'Postponed' || !s.internId) && modalCandidates.length > 0,
+                                  });
                                   setSelectedInternId(s.internId || '');
                                 }}
                               >
                                 {s.internId ? 'Reassign' : 'Assign'}
                               </button>
-                              {(s.status === 'Postponed' || !s.internId) && modalCandidates.length > 0 && (
-                                <button
-                                  className="text-button"
-                                  onClick={() => openPickModal({ slotKey: `${day.id}::${s.id}` })}
-                                >
-                                  Pick from queue
-                                </button>
-                              )}
                               {s.internId && s.status !== 'Presented' && (
                                 <button className="text-button" onClick={() => handleComplete(day.id, s.id, 'presented')}>
                                   Mark presented
@@ -1610,6 +1607,16 @@ function Sessions({ user, days, interns, showToast }) {
                     ))}
                 </select>
               </label>
+              {assigning.canPickFromQueue && (
+                <button
+                  type="button"
+                  className="secondary assign-queue-button"
+                  onClick={() => openPickModal({ slotKey: `${assigning.dayId}::${assigning.slotId}` })}
+                  disabled={pickingBusy}
+                >
+                  <ClipboardList size={16} /> {pickingBusy ? 'Picking...' : 'Pick from queue'}
+                </button>
+              )}
               <div className="scrum-modal-actions">
                 <button type="button" className="secondary" onClick={() => setAssigning(null)}>
                   Cancel
@@ -1624,8 +1631,8 @@ function Sessions({ user, days, interns, showToast }) {
         document.body,
       )}
 
-      {requeuePickModal && (
-        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
+      {requeuePickModal && createPortal(
+        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true" style={assigning ? { zIndex: 1010 } : undefined}>
           <Card className="scrum-modal">
             <SectionTitle
               icon={Shuffle}
@@ -1679,7 +1686,8 @@ function Sessions({ user, days, interns, showToast }) {
               </div>
             </form>
           </Card>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <AttendanceModal
