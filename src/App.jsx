@@ -114,10 +114,10 @@ const roleMenus = {
   ],
   ADMIN: [
     ['Dashboard', Home, '/'],
+    ['Morning session', ClipboardList, '/schedule'],
     ['Live picker', Shuffle, '/picker'],
     ['Morning Scrum', UsersRound, '/scrum'],
     ['Presentation', Presentation, '/presentation'],
-    ['Morning session', ClipboardList, '/schedule'],
     ['Requests', Clock3, '/requests'],
     ['People', Users, '/admin'],
     ['Analytics', ChartNoAxesCombined, '/analytics'],
