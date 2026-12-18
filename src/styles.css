@@ -38,13 +38,16 @@ button:disabled {
 }
 
 .app-shell {
+    height: 100vh;
+    height: 100dvh;
     min-height: 100vh;
+    min-height: 100dvh;
     animation: dashboard-enter .34s ease-out both;
 }
 
 @keyframes dashboard-enter {
-    from { opacity: 0; transform: translateY(5px); }
-    to { opacity: 1; transform: translateY(0); }
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
 .sidebar {
@@ -175,9 +178,14 @@ button:disabled {
 
 .main-column {
     margin-left: 246px;
+    height: 100vh;
+    height: 100dvh;
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
 }
 
 .topbar {
@@ -3519,9 +3527,23 @@ footer span {
     z-index: 40;
 }
 
+.assign-intern-backdrop {
+    z-index: 1000;
+    background: rgba(18, 28, 52, .52);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+}
+
 .scrum-modal {
     width: 100%;
     max-width: 460px;
+}
+
+.assign-intern-modal {
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .scrum-modal-copy {

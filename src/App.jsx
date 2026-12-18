@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -1162,6 +1163,19 @@ function Sessions({ user, days, interns, showToast }) {
   const [pickInternId, setPickInternId] = useState('');
   const [pickingBusy, setPickingBusy] = useState(false);
 
+  useEffect(() => {
+    if (!assigning) return undefined;
+    const mainColumn = document.querySelector('.main-column');
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousMainOverflow = mainColumn?.style.overflowY;
+    document.body.style.overflow = 'hidden';
+    if (mainColumn) mainColumn.style.overflowY = 'hidden';
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      if (mainColumn) mainColumn.style.overflowY = previousMainOverflow;
+    };
+  }, [assigning]);
+
   const { data: requeueData } = useQuery({
     queryKey: ['requeue'],
     queryFn: getRequeueList,
@@ -1506,9 +1520,9 @@ function Sessions({ user, days, interns, showToast }) {
         </div>
       )}
 
-      {assigning && (
-        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
-          <Card className="scrum-modal">
+      {assigning && createPortal(
+        <div className="scrum-modal-backdrop assign-intern-backdrop" role="dialog" aria-modal="true">
+          <Card className="scrum-modal assign-intern-modal">
             <SectionTitle icon={Users} title={`Assign ${assigning.type}`} subtitle="Select an active intern or clear assignment" />
             <form className="pres-form" onSubmit={handleAssign}>
               <label className="field-label">
@@ -1534,7 +1548,8 @@ function Sessions({ user, days, interns, showToast }) {
               </div>
             </form>
           </Card>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {requeuePickModal && (
