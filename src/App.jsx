@@ -380,7 +380,6 @@ function Login({ onLogin }) {
     <div className="login-page">
       <div className={`login-side ${busy ? 'is-loading' : ''}`}>
         <div className="login-pattern" />
-        <img src={bridgeonLogo} alt="Bridgeon logo" className="login-brand-logo" />
         <p className="eyebrow">BUILD BETTER HABITS</p>
         <h2>
           Show up. Share ideas.
@@ -389,7 +388,8 @@ function Login({ onLogin }) {
         </h2>
         <p>One clear plan for every morning session.</p>
         <div className="login-foot">
-          BRIDGEON <span>•</span> LEARN TOGETHER
+          <img src={bridgeonLogo} alt="Bridgeon logo" className="login-brand-logo" />
+          <span className="login-foot-copy">BRIDGEON <span>•</span> LEARN TOGETHER</span>
         </div>
       </div>
       <form className={`login-card ${welcome ? 'is-welcoming' : ''} ${leaving ? 'is-leaving' : ''}`} onSubmit={handleSubmit} aria-busy={busy}>
