@@ -124,6 +124,7 @@ export default function MyHabits({ user, showToast }) {
         const next = await updateHabit({
           user,
           id: editingHabit.id,
+          monthKey,
           name: habitName,
           description: habitDescription,
         });
@@ -154,7 +155,7 @@ export default function MyHabits({ user, showToast }) {
     if (!deleteTarget || busy) return;
     setBusy(true);
     try {
-      const next = await deleteHabit({ user, id: deleteTarget.id });
+      const next = await deleteHabit({ user, id: deleteTarget.id, monthKey });
       syncHabitsCache(next);
       setDeleteTarget(null);
       showToast('Habit deleted');
