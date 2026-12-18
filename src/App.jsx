@@ -3145,11 +3145,6 @@ function MorningScrum({ user, interns, showToast }) {
                           {member.name}
                           {isCurrent && <span className="you-tag">YOU</span>}
                         </span>
-                        {isLeader && user.role !== ROLES.INTERN && (
-                          <span className="leader-badge">
-                            <Crown size={13} /> Leader
-                          </span>
-                        )}
                       </div>
                     );
                   })}
