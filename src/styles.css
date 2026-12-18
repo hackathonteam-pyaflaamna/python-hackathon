@@ -1420,6 +1420,166 @@ footer span {
     gap: 15px;
 }
 
+.session-date-picker {
+    margin-bottom: 16px;
+    padding: 16px 18px 12px;
+}
+
+.session-date-picker-head,
+.session-date-controls {
+    display: flex;
+    align-items: center;
+}
+
+.session-date-picker-head {
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.session-date-picker-head > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.session-date-picker-head strong {
+    color: #1e2944;
+    font-size: 16px;
+}
+
+.session-date-controls {
+    gap: 7px;
+}
+
+.session-date-controls .icon-button {
+    color: #276bd8;
+}
+
+.session-date-input-label input {
+    min-height: 38px;
+    border: 1px solid #dce5f4;
+    border-radius: 9px;
+    padding: 0 10px;
+    color: #263653;
+    background: #fff;
+    font: inherit;
+}
+
+.session-date-strip {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 15px;
+}
+
+.session-date-option {
+    position: relative;
+    min-width: 0;
+    min-height: 68px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 1px solid #e8edf6;
+    border-radius: 11px;
+    background: #fff;
+    color: #69758b;
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+
+.session-date-option:hover {
+    border-color: #9dbcf1;
+    background: #f5f8ff;
+}
+
+.session-date-option > span {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.session-date-option > b {
+    color: #263653;
+    font-size: 17px;
+}
+
+.session-date-option.has-session > b {
+    color: #276bd8;
+}
+
+.session-date-option > i,
+.session-date-legend > i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #3478e5;
+}
+
+.session-date-option > i {
+    position: absolute;
+    bottom: 5px;
+}
+
+.session-date-option.selected {
+    border-color: #176af1;
+    background: #176af1;
+    color: #fff;
+    box-shadow: 0 3px 9px #176af133;
+}
+
+.session-date-option.selected > b,
+.session-date-option.selected.has-session > b {
+    color: #fff;
+}
+
+.session-date-option.selected > i {
+    background: #fff;
+}
+
+.session-date-legend {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 9px;
+    color: #7e89a0;
+    font-size: 11px;
+}
+
+@media (max-width: 560px) {
+    .session-date-picker {
+        padding: 13px 12px 10px;
+    }
+
+    .session-date-picker-head {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .session-date-controls {
+        width: 100%;
+    }
+
+    .session-date-input-label {
+        flex: 1;
+    }
+
+    .session-date-input-label input {
+        width: 100%;
+    }
+
+    .session-date-strip {
+        gap: 4px;
+    }
+
+    .session-date-option {
+        min-height: 60px;
+        border-radius: 8px;
+    }
+}
+
 .day-card {
     padding: 0;
     overflow: hidden;

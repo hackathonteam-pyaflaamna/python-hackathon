@@ -54,7 +54,6 @@ import {
   getAuditLogs,
   getCurrentUser,
   getDays,
-  getDaysPage,
   getHolidays,
   getInterns,
   getInternsPage,
@@ -81,7 +80,7 @@ import {
 } from './api';
 import { hasRole } from './auth/roles';
 import { PRESENTATION_STAGES, PRESENTATION_STATUSES, ROLES } from './lib/constants';
-import { localDate } from './lib/dates';
+import { dateKey, localDate } from './lib/dates';
 import { allowedResultsForStage, statusTone, upcomingWednesdays } from './lib/presentation';
 import { getWeekMeta } from './lib/scrum';
 import MyHabits from './pages/MyHabits';
@@ -1129,21 +1128,17 @@ function CalendarCard({ user, days, holidays, showToast }) {
 function Sessions({ user, days, interns, showToast }) {
   const queryClient = useQueryClient();
   const isManager = user.role === ROLES.ADMIN || user.role === ROLES.ADVISOR;
-  const SESSION_PAGE_SIZE = 5;
-  const [page, setPage] = useState(1);
-  const daysPageQuery = useQuery({
-    queryKey: ['days', 'page', page, SESSION_PAGE_SIZE],
-    queryFn: () => getDaysPage({ page, pageSize: SESSION_PAGE_SIZE }),
-    placeholderData: (prev) => prev,
+  const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
+  const selectedDay = days.find((day) => day.date === selectedDate);
+  const selectedDateObject = localDate(selectedDate);
+  const weekStart = new Date(selectedDateObject);
+  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+  const weekDates = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+    date.setDate(date.getDate() + index);
+    return dateKey(date);
   });
-  const totalDays = daysPageQuery.data ? daysPageQuery.data.count : days.length;
-  const totalDayPages = Math.max(1, Math.ceil(totalDays / SESSION_PAGE_SIZE));
-  useEffect(() => {
-    if (page > totalDayPages) setPage(totalDayPages);
-  }, [page, totalDayPages]);
-  const display = daysPageQuery.data
-    ? daysPageQuery.data.results
-    : days.slice((page - 1) * SESSION_PAGE_SIZE, page * SESSION_PAGE_SIZE);
+  const scheduledDates = new Set(days.map((day) => day.date));
   const [assigning, setAssigning] = useState(null);
   const [selectedInternId, setSelectedInternId] = useState('');
   const [requeuePickModal, setRequeuePickModal] = useState(null);
@@ -1237,7 +1232,7 @@ function Sessions({ user, days, interns, showToast }) {
       <PageHeading
         eyebrow="YOUR SCHEDULE"
         title="Morning sessions"
-        subtitle="A clear look at upcoming working days."
+        subtitle="Choose a date to view its morning session plan."
         action={
           <button className="secondary" onClick={handleRefresh}>
             <CalendarDays size={16} /> Refresh
@@ -1301,13 +1296,70 @@ function Sessions({ user, days, interns, showToast }) {
         </Card>
       )}
 
-      {display.length === 0 ? (
+      <Card className="session-date-picker">
+        <div className="session-date-picker-head">
+          <div>
+            <span className="eyebrow">SESSION DATE</span>
+            <strong>{new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(selectedDateObject)}</strong>
+          </div>
+          <div className="session-date-controls">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Previous day"
+              onClick={() => setSelectedDate(dateKey(new Date(selectedDateObject.getTime() - 86400000)))}
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <label className="session-date-input-label">
+              <span className="sr-only">Choose session date</span>
+              <input type="date" value={selectedDate} onChange={(event) => event.target.value && setSelectedDate(event.target.value)} />
+            </label>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Next day"
+              onClick={() => setSelectedDate(dateKey(new Date(selectedDateObject.getTime() + 86400000)))}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        </div>
+        <div className="session-date-strip" role="group" aria-label="Dates in this week">
+          {weekDates.map((date) => {
+            const dateObject = localDate(date);
+            const isSelected = date === selectedDate;
+            const hasSession = scheduledDates.has(date);
+            return (
+              <button
+                type="button"
+                key={date}
+                className={`session-date-option ${isSelected ? 'selected' : ''} ${hasSession ? 'has-session' : ''}`}
+                aria-pressed={isSelected}
+                aria-label={`${new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(dateObject)}${hasSession ? ', session scheduled' : ''}`}
+                onClick={() => setSelectedDate(date)}
+              >
+                <span>{new Intl.DateTimeFormat('en', { weekday: 'short' }).format(dateObject)}</span>
+                <b>{dateObject.getDate()}</b>
+                {hasSession && <i aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+        <div className="session-date-legend"><i aria-hidden="true" /> Session scheduled</div>
+      </Card>
+
+      {!selectedDay ? (
         <Card>
-          <Empty icon={CalendarDays} title="No session days created yet" body="Admins can create or generate session days from the Schedule page." />
+          <Empty
+            icon={CalendarDays}
+            title={days.length ? 'No session scheduled for this date' : 'No session days created yet'}
+            body={days.length ? 'Choose a highlighted date to view a scheduled morning session.' : 'Admins can create or generate session days from the Schedule page.'}
+          />
         </Card>
       ) : (
         <div className="session-days">
-          {display.map((day) => (
+          {[selectedDay].map((day) => (
             <Card className="day-card" key={day.id}>
               <div className="day-card-head">
                 <div className="date-stamp">
@@ -1435,14 +1487,6 @@ function Sessions({ user, days, interns, showToast }) {
               </div>
             </Card>
           ))}
-          <PaginationBar
-            page={page}
-            pageSize={SESSION_PAGE_SIZE}
-            totalCount={totalDays}
-            onPageChange={setPage}
-            isFetching={daysPageQuery.isFetching}
-            label="session days"
-          />
         </div>
       )}
 
