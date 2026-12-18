@@ -5322,3 +5322,17 @@ footer span {
 .rotation-card > .muted {
     font-size: 11px;
 }
+
+.advisor-list-row .inline-actions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+}
+
+.advisor-list-row .decline-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 88px;
+    white-space: nowrap;
+}
