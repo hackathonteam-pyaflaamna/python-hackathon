@@ -1734,6 +1734,15 @@ footer span {
     padding: 8px 14px;
 }
 
+.slot-table.intern-no-advisor .slot-table-head,
+.slot-table.intern-no-advisor .slot-line {
+    grid-template-columns: 1.15fr 1fr .65fr;
+}
+
+.slot-line.intern-own-slot {
+    background: #f2f7ff;
+}
+
 .slot-actions {
     display: flex;
     align-items: center;

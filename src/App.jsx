@@ -1157,6 +1157,7 @@ function Sessions({ user, days, interns, showToast }) {
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
   const safeSelectedDate = selectedDate < todayKey ? todayKey : selectedDate;
   const selectedDay = upcomingDays.find((day) => day.date === safeSelectedDate);
+  const showAdvisorColumn = isManager || Boolean(selectedDay?.slots.some((slot) => slot.advisorName && slot.advisorName !== '—'));
   const selectedDateObject = localDate(safeSelectedDate);
   const weekStart = new Date(selectedDateObject);
   weekStart.setDate(weekStart.getDate() - weekStart.getDay());
@@ -1493,11 +1494,11 @@ function Sessions({ user, days, interns, showToast }) {
                   <span>acknowledged</span>
                 </div>
               </div>
-              <div className={`slot-table ${isManager ? 'has-actions' : ''}`}>
+              <div className={`slot-table ${isManager ? 'has-actions' : ''} ${!isManager && !showAdvisorColumn ? 'intern-no-advisor' : ''}`}>
                 <div className="slot-table-head">
                   <span>SESSION SLOT</span>
                   <span>ASSIGNED INTERN</span>
-                  <span>ADVISOR GROUP</span>
+                  {showAdvisorColumn && <span>ADVISOR GROUP</span>}
                   <span>STATUS</span>
                   {isManager && <span>ACTION</span>}
                 </div>
@@ -1513,16 +1514,16 @@ function Sessions({ user, days, interns, showToast }) {
                     day.dayType !== 'Holiday' &&
                     (day.status !== 'Completed' || s.status === 'Postponed');
                   return (
-                    <div className="slot-line" key={s.id}>
+                    <div className={`slot-line ${!isManager && s.internId === user.id ? 'intern-own-slot' : ''}`} key={s.id}>
                       <div className="slot-name">
                         <span className="slot-num">{String(i + 1).padStart(2, '0')}</span>
                         <b>{s.type}</b>
+                        {!isManager && s.internId === user.id && <span className="you-tag">You</span>}
                       </div>
                       <div className="assigned-name">
                         {s.internId === user.id ? (
                           <>
                             <b>{s.internName}</b>
-                            <span className="you-tag">YOU</span>
                           </>
                         ) : isManager ? (
                           s.internName || <span className="muted">Unassigned</span>
@@ -1532,20 +1533,26 @@ function Sessions({ user, days, interns, showToast }) {
                           <span className="muted">—</span>
                         )}
                       </div>
-                      <div className="advisor-tag">{s.advisorName || '—'}</div>
-                      <Pill
-                        tone={
-                          s.status === 'Assigned' || s.status === 'Presented'
-                            ? 'green'
-                            : s.status === 'Postponed'
-                              ? 'amber'
-                              : s.status === 'Unassigned'
-                                ? 'gray'
-                                : 'blue'
-                        }
-                      >
-                        {s.status}
-                      </Pill>
+                      {showAdvisorColumn && <div className="advisor-tag">{s.advisorName || '—'}</div>}
+                      {isManager ? (
+                        <Pill
+                          tone={
+                            s.status === 'Assigned' || s.status === 'Presented'
+                              ? 'green'
+                              : s.status === 'Postponed'
+                                ? 'amber'
+                                : s.status === 'Unassigned'
+                                  ? 'gray'
+                                  : 'blue'
+                          }
+                        >
+                          {s.status}
+                        </Pill>
+                      ) : s.status === 'Presented' ? (
+                        <Pill tone="green">Presented</Pill>
+                      ) : (
+                        <Pill tone="gray">Upcoming</Pill>
+                      )}
                       {isManager && (
                         <div className="slot-actions">
                           {canEditSlot ? (
