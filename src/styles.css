@@ -2670,8 +2670,8 @@ footer span {
     top: 28px;
     left: 9%;
     z-index: 1;
-    width: 86px;
-    height: auto;
+    width: 64px;
+    height: 64px;
     display: block;
     object-fit: contain;
 }
