@@ -347,6 +347,8 @@ function Login({ onLogin }) {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [welcome, setWelcome] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -355,6 +357,10 @@ function Login({ onLogin }) {
     setError('');
     try {
       const me = await loginUser({ email: email.trim(), password });
+      setWelcome(true);
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      setLeaving(true);
+      await new Promise((resolve) => setTimeout(resolve, 250));
       onLogin(me);
     } catch (err) {
       setError(err?.message || 'Sign in failed.');
@@ -365,7 +371,7 @@ function Login({ onLogin }) {
 
   return (
     <div className="login-page">
-      <div className="login-side">
+      <div className={`login-side ${busy ? 'is-loading' : ''}`}>
         <div className="login-pattern" />
         <p className="eyebrow">BUILD BETTER HABITS</p>
         <h2>
@@ -378,49 +384,59 @@ function Login({ onLogin }) {
           BRIDGEON <span>•</span> LEARN TOGETHER
         </div>
       </div>
-      <form className="login-card" onSubmit={handleSubmit}>
-        <h1>Sign In</h1>
-        <p className="muted">Enter your credentials to continue</p>
-        <label>
-          Email
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@bridgeon.in"
-            autoComplete="username"
-            required
-          />
-        </label>
-        <label>
-          Password
-          <div className="password-field">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
-              autoComplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              className="password-toggle"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              onClick={() => setShowPassword(!showPassword)}
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
+      <form className={`login-card ${welcome ? 'is-welcoming' : ''} ${leaving ? 'is-leaving' : ''}`} onSubmit={handleSubmit} aria-busy={busy}>
+        {welcome ? (
+          <div className="login-welcome" role="status">
+            <h1>Welcome back!</h1>
+            <p>Taking you to your dashboard...</p>
           </div>
-        </label>
-        {error && (
-          <p className="muted" style={{ color: '#c81e1e', marginTop: 4 }} role="alert">
-            {error}
-          </p>
+        ) : (
+          <>
+            <h1>Sign In</h1>
+            <p className="muted">Enter your credentials to continue</p>
+            <label>
+              Email
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@bridgeon.in"
+                autoComplete="username"
+                required
+              />
+            </label>
+            <label>
+              Password
+              <div className="password-field">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </label>
+            {error && (
+              <p className="muted" style={{ color: '#c81e1e', marginTop: 4 }} role="alert">
+                {error}
+              </p>
+            )}
+            <button className="primary full login-submit" type="submit" disabled={busy}>
+              {busy && <span className="login-spinner" aria-hidden="true" />}
+              {busy ? 'Signing you in...' : 'Sign In'}
+            </button>
+          </>
         )}
-        <button className="primary full" type="submit" disabled={busy}>
-          {busy ? 'Signing in...' : 'Sign In'}
-        </button>
       </form>
     </div>
   );

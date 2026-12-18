@@ -39,6 +39,12 @@ button:disabled {
 
 .app-shell {
     min-height: 100vh;
+    animation: dashboard-enter .34s ease-out both;
+}
+
+@keyframes dashboard-enter {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .sidebar {
@@ -2508,15 +2514,122 @@ footer span {
     justify-content: center;
 }
 
+.login-side::before,
+.login-side::after {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: 50%;
+}
+
+.login-side::before {
+    width: min(68vw, 560px);
+    aspect-ratio: 1;
+    right: -23%;
+    bottom: -47%;
+    border: 1px solid rgba(255, 255, 255, .32);
+    background: linear-gradient(145deg, rgba(255, 255, 255, .18), rgba(107, 132, 255, .09) 48%, rgba(43, 64, 175, .2));
+    box-shadow: 0 0 0 13px rgba(255, 255, 255, .035), 0 0 36px rgba(172, 197, 255, .34);
+    opacity: .74;
+    transform: scale(.88);
+    transform-origin: 72% 70%;
+    transition: transform .75s cubic-bezier(.2, .8, .2, 1), opacity .65s ease;
+    animation: login-orbit 11s ease-in-out infinite;
+}
+
+.login-side::after {
+    width: min(45vw, 370px);
+    aspect-ratio: 1;
+    right: -12%;
+    bottom: -40%;
+    background: linear-gradient(145deg, rgba(255, 255, 255, .12), rgba(124, 148, 255, .025) 65%);
+    opacity: .65;
+    transform: scale(.94);
+    transition: transform .75s cubic-bezier(.2, .8, .2, 1), opacity .65s ease;
+}
+
+.login-side.is-loading::before {
+    transform: scale(1.13);
+    opacity: 1;
+}
+
+.login-side.is-loading::after {
+    transform: scale(1.08);
+    opacity: .9;
+}
+
+@keyframes login-orbit {
+    0%, 100% { translate: 0 0; }
+    50% { translate: 0 -7px; }
+}
+
 .login-pattern {
     position: absolute;
     inset: 0;
     background: radial-gradient(circle at 80% 20%, rgba(255, 255, 255, .2), transparent 25%), radial-gradient(circle at 20% 80%, rgba(255, 255, 255, .13), transparent 30%);
     opacity: .9;
+    z-index: 0;
 }
 
 .login-side > *:not(.login-pattern) {
     position: relative;
+    z-index: 1;
+}
+
+.login-card.is-welcoming {
+    animation: login-welcome-in .38s ease-out both;
+}
+
+.login-card.is-leaving {
+    animation: login-fade-out .25s ease-in both;
+}
+
+.login-welcome {
+    min-height: 260px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    animation: login-welcome-in .45s ease-out both;
+}
+
+.login-welcome h1 {
+    color: #1b2559;
+}
+
+.login-welcome p {
+    color: #71809d;
+    font-size: 14px;
+    margin: 10px 0 0;
+}
+
+@keyframes login-welcome-in {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.login-submit {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    transition: opacity .2s ease, transform .2s ease;
+}
+
+.login-spinner {
+    width: 15px;
+    height: 15px;
+    border: 2px solid rgba(255, 255, 255, .45);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: login-spin .7s linear infinite;
+}
+
+@keyframes login-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes login-fade-out {
+    to { opacity: 0; }
 }
 
 .login-side .eyebrow {
@@ -2546,6 +2659,27 @@ footer span {
 
 .login-foot span {
     margin: 0 8px;
+}
+
+@media (max-width: 1100px) {
+    .login-side::before { width: min(60vw, 460px); }
+    .login-side::after { width: min(42vw, 320px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-shell,
+    .login-side::before,
+    .login-spinner,
+    .login-card.is-welcoming,
+    .login-welcome {
+        animation: none;
+    }
+
+    .login-side::before,
+    .login-side::after,
+    .login-submit {
+        transition: none;
+    }
 }
 
 .toast {
