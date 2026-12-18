@@ -1892,7 +1892,8 @@ function Picker({ user, days, showToast }) {
           })}
         </Card>
       </div>
-      <Card className="attendance-card">
+      {isManager && (
+        <Card className="attendance-card">
         <SectionTitle
           icon={Users}
           title="Today’s attendance"
@@ -1925,7 +1926,8 @@ function Picker({ user, days, showToast }) {
             </div>
           ))}
         </div>
-      </Card>
+        </Card>
+      )}
 
       {editingAttendance && (
         <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
