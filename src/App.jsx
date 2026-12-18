@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -55,7 +56,6 @@ import {
   getCurrentUser,
   getDailyAttendance,
   getDays,
-  getDaysPage,
   getHolidays,
   getInterns,
   getInternsPage,
@@ -350,6 +350,8 @@ function Login({ onLogin }) {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [welcome, setWelcome] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -358,6 +360,10 @@ function Login({ onLogin }) {
     setError('');
     try {
       const me = await loginUser({ email: email.trim(), password });
+      setWelcome(true);
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      setLeaving(true);
+      await new Promise((resolve) => setTimeout(resolve, 250));
       onLogin(me);
     } catch (err) {
       setError(err?.message || 'Sign in failed.');
@@ -368,7 +374,7 @@ function Login({ onLogin }) {
 
   return (
     <div className="login-page">
-      <div className="login-side">
+      <div className={`login-side ${busy ? 'is-loading' : ''}`}>
         <div className="login-pattern" />
         <p className="eyebrow">BUILD BETTER HABITS</p>
         <h2>
@@ -381,49 +387,59 @@ function Login({ onLogin }) {
           BRIDGEON <span>•</span> LEARN TOGETHER
         </div>
       </div>
-      <form className="login-card" onSubmit={handleSubmit}>
-        <h1>Sign In</h1>
-        <p className="muted">Enter your credentials to continue</p>
-        <label>
-          Email
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@bridgeon.in"
-            autoComplete="username"
-            required
-          />
-        </label>
-        <label>
-          Password
-          <div className="password-field">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
-              autoComplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              className="password-toggle"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              onClick={() => setShowPassword(!showPassword)}
-            >
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
+      <form className={`login-card ${welcome ? 'is-welcoming' : ''} ${leaving ? 'is-leaving' : ''}`} onSubmit={handleSubmit} aria-busy={busy}>
+        {welcome ? (
+          <div className="login-welcome" role="status">
+            <h1>Welcome back!</h1>
+            <p>Taking you to your dashboard...</p>
           </div>
-        </label>
-        {error && (
-          <p className="muted" style={{ color: '#c81e1e', marginTop: 4 }} role="alert">
-            {error}
-          </p>
+        ) : (
+          <>
+            <h1>Sign In</h1>
+            <p className="muted">Enter your credentials to continue</p>
+            <label>
+              Email
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@bridgeon.in"
+                autoComplete="username"
+                required
+              />
+            </label>
+            <label>
+              Password
+              <div className="password-field">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+            </label>
+            {error && (
+              <p className="muted" style={{ color: '#c81e1e', marginTop: 4 }} role="alert">
+                {error}
+              </p>
+            )}
+            <button className="primary full login-submit" type="submit" disabled={busy}>
+              {busy && <span className="login-spinner" aria-hidden="true" />}
+              {busy ? 'Signing you in...' : 'Sign In'}
+            </button>
+          </>
         )}
-        <button className="primary full" type="submit" disabled={busy}>
-          {busy ? 'Signing in...' : 'Sign In'}
-        </button>
       </form>
     </div>
   );
@@ -1131,21 +1147,17 @@ function CalendarCard({ user, days, holidays, showToast }) {
 function Sessions({ user, days, interns, showToast }) {
   const queryClient = useQueryClient();
   const isManager = user.role === ROLES.ADMIN || user.role === ROLES.ADVISOR;
-  const SESSION_PAGE_SIZE = 5;
-  const [page, setPage] = useState(1);
-  const daysPageQuery = useQuery({
-    queryKey: ['days', 'page', page, SESSION_PAGE_SIZE],
-    queryFn: () => getDaysPage({ page, pageSize: SESSION_PAGE_SIZE }),
-    placeholderData: (prev) => prev,
+  const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
+  const selectedDay = days.find((day) => day.date === selectedDate);
+  const selectedDateObject = localDate(selectedDate);
+  const weekStart = new Date(selectedDateObject);
+  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+  const weekDates = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+    date.setDate(date.getDate() + index);
+    return dateKey(date);
   });
-  const totalDays = daysPageQuery.data ? daysPageQuery.data.count : days.length;
-  const totalDayPages = Math.max(1, Math.ceil(totalDays / SESSION_PAGE_SIZE));
-  useEffect(() => {
-    if (page > totalDayPages) setPage(totalDayPages);
-  }, [page, totalDayPages]);
-  const display = daysPageQuery.data
-    ? daysPageQuery.data.results
-    : days.slice((page - 1) * SESSION_PAGE_SIZE, page * SESSION_PAGE_SIZE);
+  const scheduledDates = new Set(days.map((day) => day.date));
   const [assigning, setAssigning] = useState(null);
   const [selectedInternId, setSelectedInternId] = useState('');
   const [requeuePickModal, setRequeuePickModal] = useState(null);
@@ -1153,6 +1165,19 @@ function Sessions({ user, days, interns, showToast }) {
   const [pickInternId, setPickInternId] = useState('');
   const [pickingBusy, setPickingBusy] = useState(false);
   const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!assigning) return undefined;
+    const mainColumn = document.querySelector('.main-column');
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousMainOverflow = mainColumn?.style.overflowY;
+    document.body.style.overflow = 'hidden';
+    if (mainColumn) mainColumn.style.overflowY = 'hidden';
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      if (mainColumn) mainColumn.style.overflowY = previousMainOverflow;
+    };
+  }, [assigning]);
 
   const { data: requeueData } = useQuery({
     queryKey: ['requeue'],
@@ -1252,7 +1277,7 @@ function Sessions({ user, days, interns, showToast }) {
       <PageHeading
         eyebrow="YOUR SCHEDULE"
         title="Morning sessions"
-        subtitle="A clear look at upcoming working days."
+        subtitle="Choose a date to view its morning session plan."
         action={
           <button className="secondary" onClick={handleRefresh}>
             <CalendarDays size={16} /> Refresh
@@ -1260,7 +1285,7 @@ function Sessions({ user, days, interns, showToast }) {
         }
       />
 
-      {isManager && (
+      {isManager && user.role !== ROLES.ADMIN && user.role !== ROLES.ADVISOR && (
         <Card className="queue-card" style={{ marginBottom: 20 }}>
           <SectionTitle
             icon={Clock3}
@@ -1329,13 +1354,70 @@ function Sessions({ user, days, interns, showToast }) {
         </Card>
       )}
 
-      {display.length === 0 ? (
+      <Card className="session-date-picker">
+        <div className="session-date-picker-head">
+          <div>
+            <span className="eyebrow">SESSION DATE</span>
+            <strong>{new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(selectedDateObject)}</strong>
+          </div>
+          <div className="session-date-controls">
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Previous day"
+              onClick={() => setSelectedDate(dateKey(new Date(selectedDateObject.getTime() - 86400000)))}
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <label className="session-date-input-label">
+              <span className="sr-only">Choose session date</span>
+              <input type="date" value={selectedDate} onChange={(event) => event.target.value && setSelectedDate(event.target.value)} />
+            </label>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Next day"
+              onClick={() => setSelectedDate(dateKey(new Date(selectedDateObject.getTime() + 86400000)))}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        </div>
+        <div className="session-date-strip" role="group" aria-label="Dates in this week">
+          {weekDates.map((date) => {
+            const dateObject = localDate(date);
+            const isSelected = date === selectedDate;
+            const hasSession = scheduledDates.has(date);
+            return (
+              <button
+                type="button"
+                key={date}
+                className={`session-date-option ${isSelected ? 'selected' : ''} ${hasSession ? 'has-session' : ''}`}
+                aria-pressed={isSelected}
+                aria-label={`${new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(dateObject)}${hasSession ? ', session scheduled' : ''}`}
+                onClick={() => setSelectedDate(date)}
+              >
+                <span>{new Intl.DateTimeFormat('en', { weekday: 'short' }).format(dateObject)}</span>
+                <b>{dateObject.getDate()}</b>
+                {hasSession && <i aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+        <div className="session-date-legend"><i aria-hidden="true" /> Session scheduled</div>
+      </Card>
+
+      {!selectedDay ? (
         <Card>
-          <Empty icon={CalendarDays} title="No session days created yet" body="Admins can create or generate session days from the Schedule page." />
+          <Empty
+            icon={CalendarDays}
+            title={days.length ? 'No session scheduled for this date' : 'No session days created yet'}
+            body={days.length ? 'Choose a highlighted date to view a scheduled morning session.' : 'Admins can create or generate session days from the Schedule page.'}
+          />
         </Card>
       ) : (
         <div className="session-days">
-          {display.map((day) => (
+          {[selectedDay].map((day) => (
             <Card className="day-card" key={day.id}>
               <div className="day-card-head">
                 <div className="date-stamp">
@@ -1463,20 +1545,12 @@ function Sessions({ user, days, interns, showToast }) {
               </div>
             </Card>
           ))}
-          <PaginationBar
-            page={page}
-            pageSize={SESSION_PAGE_SIZE}
-            totalCount={totalDays}
-            onPageChange={setPage}
-            isFetching={daysPageQuery.isFetching}
-            label="session days"
-          />
         </div>
       )}
 
-      {assigning && (
-        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
-          <Card className="scrum-modal">
+      {assigning && createPortal(
+        <div className="scrum-modal-backdrop assign-intern-backdrop" role="dialog" aria-modal="true">
+          <Card className="scrum-modal assign-intern-modal">
             <SectionTitle icon={Users} title={`Assign ${assigning.type}`} subtitle="Select an active intern or clear assignment" />
             <form className="pres-form" onSubmit={handleAssign}>
               <label className="field-label">
@@ -1502,7 +1576,8 @@ function Sessions({ user, days, interns, showToast }) {
               </div>
             </form>
           </Card>
-        </div>
+        </div>,
+        document.body,
       )}
 
       {requeuePickModal && (

@@ -38,7 +38,16 @@ button:disabled {
 }
 
 .app-shell {
+    height: 100vh;
+    height: 100dvh;
     min-height: 100vh;
+    min-height: 100dvh;
+    animation: dashboard-enter .34s ease-out both;
+}
+
+@keyframes dashboard-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
 .sidebar {
@@ -169,9 +178,14 @@ button:disabled {
 
 .main-column {
     margin-left: 246px;
+    height: 100vh;
+    height: 100dvh;
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
 }
 
 .topbar {
@@ -1420,6 +1434,166 @@ footer span {
     gap: 15px;
 }
 
+.session-date-picker {
+    margin-bottom: 16px;
+    padding: 16px 18px 12px;
+}
+
+.session-date-picker-head,
+.session-date-controls {
+    display: flex;
+    align-items: center;
+}
+
+.session-date-picker-head {
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.session-date-picker-head > div:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.session-date-picker-head strong {
+    color: #1e2944;
+    font-size: 16px;
+}
+
+.session-date-controls {
+    gap: 7px;
+}
+
+.session-date-controls .icon-button {
+    color: #276bd8;
+}
+
+.session-date-input-label input {
+    min-height: 38px;
+    border: 1px solid #dce5f4;
+    border-radius: 9px;
+    padding: 0 10px;
+    color: #263653;
+    background: #fff;
+    font: inherit;
+}
+
+.session-date-strip {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 15px;
+}
+
+.session-date-option {
+    position: relative;
+    min-width: 0;
+    min-height: 68px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 1px solid #e8edf6;
+    border-radius: 11px;
+    background: #fff;
+    color: #69758b;
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+
+.session-date-option:hover {
+    border-color: #9dbcf1;
+    background: #f5f8ff;
+}
+
+.session-date-option > span {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.session-date-option > b {
+    color: #263653;
+    font-size: 17px;
+}
+
+.session-date-option.has-session > b {
+    color: #276bd8;
+}
+
+.session-date-option > i,
+.session-date-legend > i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #3478e5;
+}
+
+.session-date-option > i {
+    position: absolute;
+    bottom: 5px;
+}
+
+.session-date-option.selected {
+    border-color: #176af1;
+    background: #176af1;
+    color: #fff;
+    box-shadow: 0 3px 9px #176af133;
+}
+
+.session-date-option.selected > b,
+.session-date-option.selected.has-session > b {
+    color: #fff;
+}
+
+.session-date-option.selected > i {
+    background: #fff;
+}
+
+.session-date-legend {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 9px;
+    color: #7e89a0;
+    font-size: 11px;
+}
+
+@media (max-width: 560px) {
+    .session-date-picker {
+        padding: 13px 12px 10px;
+    }
+
+    .session-date-picker-head {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .session-date-controls {
+        width: 100%;
+    }
+
+    .session-date-input-label {
+        flex: 1;
+    }
+
+    .session-date-input-label input {
+        width: 100%;
+    }
+
+    .session-date-strip {
+        gap: 4px;
+    }
+
+    .session-date-option {
+        min-height: 60px;
+        border-radius: 8px;
+    }
+}
+
 .day-card {
     padding: 0;
     overflow: hidden;
@@ -2348,15 +2522,122 @@ footer span {
     justify-content: center;
 }
 
+.login-side::before,
+.login-side::after {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: 50%;
+}
+
+.login-side::before {
+    width: min(68vw, 560px);
+    aspect-ratio: 1;
+    right: -23%;
+    bottom: -47%;
+    border: 1px solid rgba(255, 255, 255, .32);
+    background: linear-gradient(145deg, rgba(255, 255, 255, .18), rgba(107, 132, 255, .09) 48%, rgba(43, 64, 175, .2));
+    box-shadow: 0 0 0 13px rgba(255, 255, 255, .035), 0 0 36px rgba(172, 197, 255, .34);
+    opacity: .74;
+    transform: scale(.88);
+    transform-origin: 72% 70%;
+    transition: transform .75s cubic-bezier(.2, .8, .2, 1), opacity .65s ease;
+    animation: login-orbit 11s ease-in-out infinite;
+}
+
+.login-side::after {
+    width: min(45vw, 370px);
+    aspect-ratio: 1;
+    right: -12%;
+    bottom: -40%;
+    background: linear-gradient(145deg, rgba(255, 255, 255, .12), rgba(124, 148, 255, .025) 65%);
+    opacity: .65;
+    transform: scale(.94);
+    transition: transform .75s cubic-bezier(.2, .8, .2, 1), opacity .65s ease;
+}
+
+.login-side.is-loading::before {
+    transform: scale(1.13);
+    opacity: 1;
+}
+
+.login-side.is-loading::after {
+    transform: scale(1.08);
+    opacity: .9;
+}
+
+@keyframes login-orbit {
+    0%, 100% { translate: 0 0; }
+    50% { translate: 0 -7px; }
+}
+
 .login-pattern {
     position: absolute;
     inset: 0;
     background: radial-gradient(circle at 80% 20%, rgba(255, 255, 255, .2), transparent 25%), radial-gradient(circle at 20% 80%, rgba(255, 255, 255, .13), transparent 30%);
     opacity: .9;
+    z-index: 0;
 }
 
 .login-side > *:not(.login-pattern) {
     position: relative;
+    z-index: 1;
+}
+
+.login-card.is-welcoming {
+    animation: login-welcome-in .38s ease-out both;
+}
+
+.login-card.is-leaving {
+    animation: login-fade-out .25s ease-in both;
+}
+
+.login-welcome {
+    min-height: 260px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    animation: login-welcome-in .45s ease-out both;
+}
+
+.login-welcome h1 {
+    color: #1b2559;
+}
+
+.login-welcome p {
+    color: #71809d;
+    font-size: 14px;
+    margin: 10px 0 0;
+}
+
+@keyframes login-welcome-in {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.login-submit {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    transition: opacity .2s ease, transform .2s ease;
+}
+
+.login-spinner {
+    width: 15px;
+    height: 15px;
+    border: 2px solid rgba(255, 255, 255, .45);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: login-spin .7s linear infinite;
+}
+
+@keyframes login-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes login-fade-out {
+    to { opacity: 0; }
 }
 
 .login-side .eyebrow {
@@ -2386,6 +2667,27 @@ footer span {
 
 .login-foot span {
     margin: 0 8px;
+}
+
+@media (max-width: 1100px) {
+    .login-side::before { width: min(60vw, 460px); }
+    .login-side::after { width: min(42vw, 320px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-shell,
+    .login-side::before,
+    .login-spinner,
+    .login-card.is-welcoming,
+    .login-welcome {
+        animation: none;
+    }
+
+    .login-side::before,
+    .login-side::after,
+    .login-submit {
+        transition: none;
+    }
 }
 
 .toast {
@@ -3225,9 +3527,23 @@ footer span {
     z-index: 40;
 }
 
+.assign-intern-backdrop {
+    z-index: 1000;
+    background: rgba(18, 28, 52, .52);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+}
+
 .scrum-modal {
     width: 100%;
     max-width: 460px;
+}
+
+.assign-intern-modal {
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .scrum-modal-copy {
