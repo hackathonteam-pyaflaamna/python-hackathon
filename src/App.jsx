@@ -2359,34 +2359,36 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
         ) : tab === 'Interns' ? (
           pagedInterns.length ? (
             <>
-              {pagedInterns.map((i) => (
-                <div className="people-row" key={i.id}>
-                  <div className="avatar">
-                    {i.name
-                      .split(' ')
-                      .map((x) => x[0])
-                      .join('')}
+              <div className="intern-list">
+                {pagedInterns.map((i) => (
+                  <div className="people-row intern-list-row" key={i.id}>
+                    <div className="avatar">
+                      {i.name
+                        .split(' ')
+                        .map((x) => x[0])
+                        .join('')}
+                    </div>
+                    <div className="people-name">
+                      <b>{i.name}</b>
+                      <small>{i.email}</small>
+                    </div>
+                    <span className="advisor-tag">{i.advisorName || 'Unassigned'}</span>
+                    <Pill tone={i.active ? 'green' : 'gray'}>{i.active ? 'Active' : 'Inactive'}</Pill>
+                    <div className="inline-actions">
+                      <button type="button" className="secondary small-btn" onClick={() => openEditModal('intern', i)}>
+                        <Pencil size={13} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="decline-btn small-btn"
+                        onClick={() => setDeleteTarget({ kind: 'intern', record: i })}
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    </div>
                   </div>
-                  <div className="people-name">
-                    <b>{i.name}</b>
-                    <small>{i.email}</small>
-                  </div>
-                  <span className="advisor-tag">{i.advisorName || 'Unassigned'}</span>
-                  <Pill tone={i.active ? 'green' : 'gray'}>{i.active ? 'Active' : 'Inactive'}</Pill>
-                  <div className="inline-actions">
-                    <button type="button" className="secondary small-btn" onClick={() => openEditModal('intern', i)}>
-                      <Pencil size={13} /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="decline-btn small-btn"
-                      onClick={() => setDeleteTarget({ kind: 'intern', record: i })}
-                    >
-                      <Trash2 size={13} /> Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
               <PaginationBar
                 page={internPage}
                 pageSize={INTERN_PAGE_SIZE}

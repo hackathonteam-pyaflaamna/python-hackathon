@@ -1234,7 +1234,7 @@ footer span {
 
 .group-card {
     background: linear-gradient(110deg, #fff, #f9fbff);
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 18px;
 }
 
@@ -1251,7 +1251,7 @@ footer span {
 
 .queue-strip {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
     gap: 10px;
     margin-top: 0;
 }
@@ -5168,5 +5168,96 @@ footer span {
         animation-iteration-count: 1 !important;
         scroll-behavior: auto !important;
         transition-duration: .01ms !important;
+    }
+}
+
+.intern-list-row {
+    display: grid;
+    grid-template-columns: 42px minmax(160px, 1fr) minmax(100px, 150px) auto minmax(170px, auto);
+    gap: 14px;
+    padding: 14px 6px;
+}
+
+.intern-list-row .people-name {
+    min-width: 0;
+}
+
+.intern-list-row .advisor-tag {
+    justify-self: start;
+    white-space: nowrap;
+}
+
+.intern-list-row > .pill {
+    justify-self: start;
+    white-space: nowrap;
+}
+
+.intern-list-row .inline-actions {
+    justify-content: flex-end;
+    flex-direction: row;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.intern-list-row .inline-actions button {
+    flex-shrink: 0;
+}
+
+.intern-list-row .decline-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+@media (max-width: 800px) {
+    .intern-list-row {
+        grid-template-columns: 38px minmax(0, 1fr) auto;
+        gap: 8px 10px;
+    }
+
+    .intern-list-row .advisor-tag {
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    .intern-list-row .inline-actions {
+        grid-column: 3;
+        grid-row: 2;
+    }
+}
+
+@media (max-width: 540px) {
+    .intern-list-row {
+        grid-template-columns: 36px minmax(0, 1fr);
+        gap: 7px 10px;
+        padding: 13px 2px;
+    }
+
+    .intern-list-row > .avatar {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .intern-list-row .people-name {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .intern-list-row > .pill {
+        display: inline-flex;
+        grid-column: 2;
+        grid-row: 2;
+    }
+
+    .intern-list-row .advisor-tag {
+        grid-column: 2;
+        grid-row: 3;
+        white-space: normal;
+    }
+
+    .intern-list-row .inline-actions {
+        grid-column: 1 / -1;
+        grid-row: 4;
     }
 }
