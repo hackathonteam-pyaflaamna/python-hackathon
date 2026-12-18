@@ -1594,7 +1594,7 @@ function Sessions({ user, days, interns, showToast }) {
           <Card className="scrum-modal assign-intern-modal">
             <SectionTitle icon={Users} title={`Assign ${assigning.type}`} subtitle="Select an active intern or clear assignment" />
             <form className="pres-form" onSubmit={handleAssign}>
-              <label className="field-label">
+              <label className="field-label assign-intern-select">
                 Intern
                 <select value={selectedInternId} onChange={(e) => setSelectedInternId(e.target.value)}>
                   <option value="">Unassign slot</option>
