@@ -5272,3 +5272,78 @@ footer span {
         grid-row: 4;
     }
 }
+
+.scheduled-card .scheduled-banner .eyebrow {
+    font-size: 12px;
+}
+
+.scheduled-card .scheduled-banner h3 {
+    font-size: 17px;
+}
+
+.scheduled-card .scheduled-banner p {
+    font-size: 12px;
+}
+
+.scheduled-card .scheduled-banner > .pill {
+    font-size: 11px;
+}
+
+.scheduled-card .scheduled-details span {
+    font-size: 10px;
+}
+
+.scheduled-card .scheduled-details b {
+    font-size: 13px;
+}
+
+.scheduled-card .scheduled-actions .secondary {
+    font-size: 11px;
+}
+
+.scheduled-card .scheduled-actions .text-button {
+    font-size: 12px;
+}
+
+.rotation-card .title-copy h2 {
+    font-size: 16px;
+}
+
+.rotation-card .title-copy p,
+.rotation-card .rotation-progress p {
+    font-size: 12px;
+}
+
+.rotation-card .rotation-progress > div + div > b {
+    font-size: 14px;
+}
+
+.rotation-card .rotation-progress .pill {
+    font-size: 11px;
+}
+
+.rotation-card .rotation-line {
+    font-size: 10px;
+}
+
+.rotation-card .rotation-line b {
+    font-size: 12px;
+}
+
+.rotation-card > .muted {
+    font-size: 11px;
+}
+
+.advisor-list-row .inline-actions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+}
+
+.advisor-list-row .decline-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 88px;
+    white-space: nowrap;
+}

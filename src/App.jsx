@@ -2512,7 +2512,7 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
         {tab === 'Advisors' && isAdmin ? (
           advisors.length ? (
             advisors.map((a, i) => (
-              <div className="people-row" key={a.id}>
+              <div className="people-row advisor-list-row" key={a.id}>
                 <div className="drag-handle">#{a.queueOrder}</div>
                 <div className="avatar">
                   {a.name
