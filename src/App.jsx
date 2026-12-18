@@ -90,6 +90,7 @@ import { dateKey, localDate } from './lib/dates';
 import { allowedResultsForStage, statusTone, upcomingWednesdays } from './lib/presentation';
 import { getWeekMeta } from './lib/scrum';
 import MyHabits from './pages/MyHabits';
+import bridgeonLogo from './assets/bridgeon-logo.png';
 
 const roleMenus = {
   INTERN: [
@@ -379,6 +380,7 @@ function Login({ onLogin }) {
     <div className="login-page">
       <div className={`login-side ${busy ? 'is-loading' : ''}`}>
         <div className="login-pattern" />
+        <img src={bridgeonLogo} alt="Bridgeon logo" className="login-brand-logo" />
         <p className="eyebrow">BUILD BETTER HABITS</p>
         <h2>
           Show up. Share ideas.
@@ -1150,17 +1152,23 @@ function CalendarCard({ user, days, holidays, showToast }) {
 function Sessions({ user, days, interns, showToast }) {
   const queryClient = useQueryClient();
   const isManager = user.role === ROLES.ADMIN || user.role === ROLES.ADVISOR;
+  const todayKey = dateKey(new Date());
+  const upcomingDays = days.filter((day) => day.date >= todayKey);
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
-  const selectedDay = days.find((day) => day.date === selectedDate);
-  const selectedDateObject = localDate(selectedDate);
+  const safeSelectedDate = selectedDate < todayKey ? todayKey : selectedDate;
+  const selectedDay = upcomingDays.find((day) => day.date === safeSelectedDate);
+  const selectedDateObject = localDate(safeSelectedDate);
   const weekStart = new Date(selectedDateObject);
   weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+  const todayDateObject = localDate(todayKey);
+  const stripStart = weekStart < todayDateObject ? todayDateObject : weekStart;
   const weekDates = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(weekStart);
+    const date = new Date(stripStart);
     date.setDate(date.getDate() + index);
     return dateKey(date);
   });
-  const scheduledDates = new Set(days.map((day) => day.date));
+  const scheduledDates = new Set(upcomingDays.map((day) => day.date));
+  const isTodaySelected = safeSelectedDate === todayKey;
   const [assigning, setAssigning] = useState(null);
   const [selectedInternId, setSelectedInternId] = useState('');
   const [requeuePickModal, setRequeuePickModal] = useState(null);
@@ -1301,9 +1309,11 @@ function Sessions({ user, days, interns, showToast }) {
             count={candidates.length}
             action={
               <div className="inline-actions">
-                <button type="button" className="secondary small-btn" onClick={() => setAttendanceModalOpen(true)}>
-                  <CheckSquare size={14} /> Mark attendance
-                </button>
+                {isTodaySelected && (
+                  <button type="button" className="secondary small-btn" onClick={() => setAttendanceModalOpen(true)}>
+                    <CheckSquare size={14} /> Set present
+                  </button>
+                )}
                 {candidates.length > 0 && prioritizedTargets.length > 0 && (
                   <button type="button" className="primary small-btn" onClick={() => openPickModal()}>
                     <Shuffle size={14} /> {poolMode === 'present' ? 'Pick from present' : 'Pick for postponed slot'}
@@ -1347,11 +1357,17 @@ function Sessions({ user, days, interns, showToast }) {
               <Empty
                 icon={Clock3}
                 title="No postponed or present interns yet"
-                body="When there are no postponed students, mark attendance so present interns appear here for picking."
+                body={
+                  isTodaySelected
+                    ? "When there are no postponed students, set today's present interns so they appear here for picking."
+                    : 'Set present is available only for today.'
+                }
               />
-              <button type="button" className="primary small-btn" onClick={() => setAttendanceModalOpen(true)}>
-                <CheckSquare size={14} /> Mark attendance
-              </button>
+              {isTodaySelected && (
+                <button type="button" className="primary small-btn" onClick={() => setAttendanceModalOpen(true)}>
+                  <CheckSquare size={14} /> Set present
+                </button>
+              )}
             </div>
           )}
         </Card>
@@ -1368,13 +1384,25 @@ function Sessions({ user, days, interns, showToast }) {
               type="button"
               className="icon-button"
               aria-label="Previous day"
-              onClick={() => setSelectedDate(dateKey(new Date(selectedDateObject.getTime() - 86400000)))}
+              disabled={safeSelectedDate <= todayKey}
+              onClick={() => {
+                const prev = dateKey(new Date(selectedDateObject.getTime() - 86400000));
+                setSelectedDate(prev < todayKey ? todayKey : prev);
+              }}
             >
               <ChevronLeft size={18} />
             </button>
             <label className="session-date-input-label">
               <span className="sr-only">Choose session date</span>
-              <input type="date" value={selectedDate} onChange={(event) => event.target.value && setSelectedDate(event.target.value)} />
+              <input
+                type="date"
+                min={todayKey}
+                value={safeSelectedDate}
+                onChange={(event) => {
+                  if (!event.target.value) return;
+                  setSelectedDate(event.target.value < todayKey ? todayKey : event.target.value);
+                }}
+              />
             </label>
             <button
               type="button"
@@ -1386,10 +1414,10 @@ function Sessions({ user, days, interns, showToast }) {
             </button>
           </div>
         </div>
-        <div className="session-date-strip" role="group" aria-label="Dates in this week">
+        <div className="session-date-strip" role="group" aria-label="Upcoming dates">
           {weekDates.map((date) => {
             const dateObject = localDate(date);
-            const isSelected = date === selectedDate;
+            const isSelected = date === safeSelectedDate;
             const hasSession = scheduledDates.has(date);
             return (
               <button
@@ -1414,8 +1442,8 @@ function Sessions({ user, days, interns, showToast }) {
         <Card>
           <Empty
             icon={CalendarDays}
-            title={days.length ? 'No session scheduled for this date' : 'No session days created yet'}
-            body={days.length ? 'Choose a highlighted date to view a scheduled morning session.' : 'Admins can create or generate session days from the Schedule page.'}
+            title={upcomingDays.length ? 'No session scheduled for this date' : 'No upcoming session days scheduled'}
+            body={upcomingDays.length ? 'Choose a highlighted date to view a scheduled morning session.' : 'Admins can create or generate session days from the Schedule page.'}
           />
         </Card>
       ) : (
@@ -1436,7 +1464,14 @@ function Sessions({ user, days, interns, showToast }) {
                     <Pill tone="green">{day.dayType}</Pill>
                   </div>
                 </div>
-                <Pill tone="blue">{day.status}</Pill>
+                <div className="inline-actions" style={{ alignItems: 'center' }}>
+                  {isManager && day.date === todayKey && (
+                    <button type="button" className="secondary small-btn" onClick={() => setAttendanceModalOpen(true)}>
+                      <CheckSquare size={14} /> Set present
+                    </button>
+                  )}
+                  <Pill tone="blue">{day.status}</Pill>
+                </div>
               </div>
               <div className="day-title">
                 <div>
@@ -1467,7 +1502,13 @@ function Sessions({ user, days, interns, showToast }) {
                   {isManager && <span>ACTION</span>}
                 </div>
                 {day.slots.map((s, i) => {
+                  const slotAdvisorId =
+                    s.advisorId ||
+                    (s.internId ? interns.find((item) => item.id === s.internId)?.advisorId : null);
+                  const canActOnSlot =
+                    user.role === ROLES.ADMIN || !s.internId || slotAdvisorId === user.id;
                   const canEditSlot =
+                    canActOnSlot &&
                     day.status !== 'Locked' &&
                     day.dayType !== 'Holiday' &&
                     (day.status !== 'Completed' || s.status === 'Postponed');
@@ -1644,7 +1685,8 @@ function Sessions({ user, days, interns, showToast }) {
       <AttendanceModal
         open={attendanceModalOpen}
         onClose={() => setAttendanceModalOpen(false)}
-        initialDate={requeueData?.attendanceDate || dateKey(new Date())}
+        initialDate={todayKey}
+        lockDate
         showToast={showToast}
         onSaved={invalidateSessionQueries}
       />
@@ -3948,15 +3990,17 @@ function PresentationPage({ user, interns, showToast }) {
   );
 }
 
-function AttendancePanel({ initialDate, showToast, onSaved, onCancel }) {
+function AttendancePanel({ initialDate, lockDate = false, showToast, onSaved, onCancel }) {
   const queryClient = useQueryClient();
   const [attDate, setAttDate] = useState(() => initialDate || dateKey(new Date()));
   const [presentIds, setPresentIds] = useState([]);
   const [saving, setSaving] = useState(false);
 
+  const activeAttDate = lockDate ? initialDate || dateKey(new Date()) : attDate;
+
   const { data, isLoading } = useQuery({
-    queryKey: ['attendance', attDate],
-    queryFn: () => getDailyAttendance(attDate),
+    queryKey: ['attendance', activeAttDate],
+    queryFn: () => getDailyAttendance(activeAttDate),
   });
 
   const rows = data?.attendance || [];
@@ -3972,13 +4016,13 @@ function AttendancePanel({ initialDate, showToast, onSaved, onCancel }) {
     if (saving) return;
     setSaving(true);
     try {
-      await updateDailyAttendance({ date: attDate, presentIds });
+      await updateDailyAttendance({ date: activeAttDate, presentIds });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['attendance'] }),
         queryClient.invalidateQueries({ queryKey: ['requeue'] }),
         queryClient.invalidateQueries({ queryKey: ['picker'] }),
       ]);
-      showToast(`Attendance saved for ${formatDate(attDate)}`);
+      showToast(`Attendance saved for ${formatDate(activeAttDate)}`);
       if (onSaved) await onSaved();
       if (onCancel) onCancel();
     } catch (err) {
@@ -3991,10 +4035,14 @@ function AttendancePanel({ initialDate, showToast, onSaved, onCancel }) {
   return (
     <form className="pres-form" onSubmit={handleSave}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <label className="field-label" style={{ minWidth: 180 }}>
-          Date
-          <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} required />
-        </label>
+        {lockDate ? (
+          <Pill tone="blue">{formatDate(activeAttDate)} · Today</Pill>
+        ) : (
+          <label className="field-label" style={{ minWidth: 180 }}>
+            Date
+            <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} required />
+          </label>
+        )}
         <div className="inline-actions" style={{ alignItems: 'center' }}>
           <Pill tone="green">
             {presentIds.length}/{rows.length} present
@@ -4063,17 +4111,17 @@ function AttendancePanel({ initialDate, showToast, onSaved, onCancel }) {
   );
 }
 
-function AttendanceModal({ open, onClose, initialDate, showToast, onSaved }) {
+function AttendanceModal({ open, onClose, initialDate, lockDate = false, showToast, onSaved }) {
   if (!open) return null;
   return (
     <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
       <Card className="scrum-modal" style={{ maxWidth: 640 }}>
         <SectionTitle
           icon={CheckSquare}
-          title="Mark intern attendance"
+          title="Set present interns"
           subtitle="Marked present interns are also available as fallback when no postponed students exist"
         />
-        <AttendancePanel initialDate={initialDate} showToast={showToast} onSaved={onSaved} onCancel={onClose} />
+        <AttendancePanel initialDate={initialDate} lockDate={lockDate} showToast={showToast} onSaved={onSaved} onCancel={onClose} />
       </Card>
     </div>
   );
