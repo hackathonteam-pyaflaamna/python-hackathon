@@ -1747,7 +1747,7 @@ function Sessions({ user, days, interns, showToast }) {
             <SectionTitle
               icon={CalendarDays}
               title="Reschedule session day"
-              subtitle={`Currently scheduled for ${formatDate(reschedulingDay.date)}`}
+              subtitle={`Currently scheduled for ${formatDate(reschedulingDay.date)} · Rescheduling clears all assigned slots`}
             />
             <form className="pres-form" onSubmit={handleRescheduleDay}>
               <label className="field-label">
