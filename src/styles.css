@@ -3554,19 +3554,6 @@ footer span {
     overscroll-behavior: contain;
 }
 
-.assign-intern-select select,
-.assign-queue-button {
-    min-height: 44px;
-    border-radius: 9px;
-}
-
-.assign-queue-button {
-    width: 100%;
-    justify-content: flex-start;
-    color: #4076da;
-    background: #fff;
-}
-
 .scrum-modal-copy {
     margin: 12px 0 20px;
     font-size: 14px;

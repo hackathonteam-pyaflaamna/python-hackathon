@@ -1553,17 +1553,20 @@ function Sessions({ user, days, interns, showToast }) {
                               <button
                                 className="text-button"
                                 onClick={() => {
-                                  setAssigning({
-                                    dayId: day.id,
-                                    slotId: s.id,
-                                    type: s.type,
-                                    canPickFromQueue: (s.status === 'Postponed' || !s.internId) && modalCandidates.length > 0,
-                                  });
+                                  setAssigning({ dayId: day.id, slotId: s.id, type: s.type });
                                   setSelectedInternId(s.internId || '');
                                 }}
                               >
                                 {s.internId ? 'Reassign' : 'Assign'}
                               </button>
+                              {(s.status === 'Postponed' || !s.internId) && modalCandidates.length > 0 && (
+                                <button
+                                  className="text-button"
+                                  onClick={() => openPickModal({ slotKey: `${day.id}::${s.id}` })}
+                                >
+                                  Pick from queue
+                                </button>
+                              )}
                               {s.internId && s.status !== 'Presented' && (
                                 <button className="text-button" onClick={() => handleComplete(day.id, s.id, 'presented')}>
                                   Mark presented
@@ -1594,7 +1597,7 @@ function Sessions({ user, days, interns, showToast }) {
           <Card className="scrum-modal assign-intern-modal">
             <SectionTitle icon={Users} title={`Assign ${assigning.type}`} subtitle="Select an active intern or clear assignment" />
             <form className="pres-form" onSubmit={handleAssign}>
-              <label className="field-label assign-intern-select">
+              <label className="field-label">
                 Intern
                 <select value={selectedInternId} onChange={(e) => setSelectedInternId(e.target.value)}>
                   <option value="">Unassign slot</option>
@@ -1607,16 +1610,6 @@ function Sessions({ user, days, interns, showToast }) {
                     ))}
                 </select>
               </label>
-              {assigning.canPickFromQueue && (
-                <button
-                  type="button"
-                  className="secondary assign-queue-button"
-                  onClick={() => openPickModal({ slotKey: `${assigning.dayId}::${assigning.slotId}` })}
-                  disabled={pickingBusy}
-                >
-                  <ClipboardList size={16} /> {pickingBusy ? 'Picking...' : 'Pick from queue'}
-                </button>
-              )}
               <div className="scrum-modal-actions">
                 <button type="button" className="secondary" onClick={() => setAssigning(null)}>
                   Cancel
@@ -1631,8 +1624,8 @@ function Sessions({ user, days, interns, showToast }) {
         document.body,
       )}
 
-      {requeuePickModal && createPortal(
-        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true" style={assigning ? { zIndex: 1010 } : undefined}>
+      {requeuePickModal && (
+        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
           <Card className="scrum-modal">
             <SectionTitle
               icon={Shuffle}
@@ -1686,8 +1679,7 @@ function Sessions({ user, days, interns, showToast }) {
               </div>
             </form>
           </Card>
-        </div>,
-        document.body,
+        </div>
       )}
 
       <AttendanceModal
