@@ -1718,6 +1718,11 @@ footer span {
     grid-template-columns: 1.15fr .95fr .8fr .65fr 1fr;
 }
 
+.slot-table.intern-session-table .slot-table-head,
+.slot-table.intern-session-table .slot-line {
+    grid-template-columns: 1.15fr 1fr .9fr;
+}
+
 .slot-table-head {
     background: #176af1;
     color: white;

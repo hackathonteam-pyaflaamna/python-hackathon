@@ -1493,12 +1493,12 @@ function Sessions({ user, days, interns, showToast }) {
                   <span>acknowledged</span>
                 </div>
               </div>
-              <div className={`slot-table ${isManager ? 'has-actions' : ''}`}>
+              <div className={`slot-table ${isManager ? 'has-actions' : 'intern-session-table'}`}>
                 <div className="slot-table-head">
                   <span>SESSION SLOT</span>
                   <span>ASSIGNED INTERN</span>
                   <span>ADVISOR GROUP</span>
-                  <span>STATUS</span>
+                  {isManager && <span>STATUS</span>}
                   {isManager && <span>ACTION</span>}
                 </div>
                 {day.slots.map((s, i) => {
@@ -1533,19 +1533,21 @@ function Sessions({ user, days, interns, showToast }) {
                         )}
                       </div>
                       <div className="advisor-tag">{s.advisorName || '—'}</div>
-                      <Pill
-                        tone={
-                          s.status === 'Assigned' || s.status === 'Presented'
-                            ? 'green'
-                            : s.status === 'Postponed'
-                              ? 'amber'
-                              : s.status === 'Unassigned'
-                                ? 'gray'
-                                : 'blue'
-                        }
-                      >
-                        {s.status}
-                      </Pill>
+                      {isManager && (
+                        <Pill
+                          tone={
+                            s.status === 'Assigned' || s.status === 'Presented'
+                              ? 'green'
+                              : s.status === 'Postponed'
+                                ? 'amber'
+                                : s.status === 'Unassigned'
+                                  ? 'gray'
+                                  : 'blue'
+                          }
+                        >
+                          {s.status}
+                        </Pill>
+                      )}
                       {isManager && (
                         <div className="slot-actions">
                           {canEditSlot ? (
