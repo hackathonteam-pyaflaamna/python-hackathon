@@ -392,7 +392,6 @@ function Login({ onLogin }) {
     <div className="login-page">
       <div className={`login-side ${busy ? 'is-loading' : ''}`}>
         <div className="login-pattern" />
-        <img src={bridgeonLogo} alt="Bridgeon logo" className="login-brand-logo" />
         <p className="eyebrow">BUILD BETTER HABITS</p>
         <h2>
           Show up. Share ideas.
@@ -401,7 +400,7 @@ function Login({ onLogin }) {
         </h2>
         <p>One clear plan for every morning session.</p>
         <div className="login-foot">
-          BRIDGEON <span>•</span> LEARN TOGETHER
+          <span className="login-foot-copy">BRIDGEON <span>•</span> LEARN TOGETHER</span>
         </div>
       </div>
       <form className={`login-card ${welcome ? 'is-welcoming' : ''} ${leaving ? 'is-leaving' : ''}`} onSubmit={handleSubmit} aria-busy={busy}>
@@ -412,6 +411,7 @@ function Login({ onLogin }) {
           </div>
         ) : (
           <>
+            <img src={bridgeonLogo} alt="Bridgeon logo" className="login-brand-logo" />
             <h1>Sign In</h1>
             <p className="muted">Enter your credentials to continue</p>
             <label>
@@ -1541,12 +1541,12 @@ function Sessions({ user, days, interns, showToast }) {
                   <span>acknowledged</span>
                 </div>
               </div>
-              <div className={`slot-table ${isManager ? 'has-actions' : ''}`}>
+              <div className={`slot-table ${isManager ? 'has-actions' : 'intern-session-table'}`}>
                 <div className="slot-table-head">
                   <span>SESSION SLOT</span>
                   <span>ASSIGNED INTERN</span>
                   <span>ADVISOR GROUP</span>
-                  <span>STATUS</span>
+                  {isManager && <span>STATUS</span>}
                   {isManager && <span>ACTION</span>}
                 </div>
                 {day.slots.map((s, i) => {
@@ -1581,19 +1581,21 @@ function Sessions({ user, days, interns, showToast }) {
                         )}
                       </div>
                       <div className="advisor-tag">{s.advisorName || '—'}</div>
-                      <Pill
-                        tone={
-                          s.status === 'Assigned' || s.status === 'Presented'
-                            ? 'green'
-                            : s.status === 'Postponed'
-                              ? 'amber'
-                              : s.status === 'Unassigned'
-                                ? 'gray'
-                                : 'blue'
-                        }
-                      >
-                        {s.status}
-                      </Pill>
+                      {isManager && (
+                        <Pill
+                          tone={
+                            s.status === 'Assigned' || s.status === 'Presented'
+                              ? 'green'
+                              : s.status === 'Postponed'
+                                ? 'amber'
+                                : s.status === 'Unassigned'
+                                  ? 'gray'
+                                  : 'blue'
+                          }
+                        >
+                          {s.status}
+                        </Pill>
+                      )}
                       {isManager && (
                         <div className="slot-actions">
                           {canEditSlot ? (
@@ -1981,7 +1983,8 @@ function Picker({ user, days, showToast }) {
           })}
         </Card>
       </div>
-      <Card className="attendance-card">
+      {isManager && (
+        <Card className="attendance-card">
         <SectionTitle
           icon={Users}
           title="Today’s attendance"
@@ -2014,7 +2017,8 @@ function Picker({ user, days, showToast }) {
             </div>
           ))}
         </div>
-      </Card>
+        </Card>
+      )}
 
       {editingAttendance && (
         <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
@@ -3180,10 +3184,7 @@ function MorningScrum({ user, interns, showToast }) {
         <div className="scrum-grid">
           {displayTeams.map((team) => {
             const isMine = team.members.some((m) => m.id === user.id);
-            const visibleMembers =
-              user.role === ROLES.INTERN
-                ? team.members.filter((member) => member.id !== team.leaderId)
-                : team.members;
+            const visibleMembers = team.members.filter((member) => member.id !== team.leaderId);
             return (
               <Card key={team.id} className={`scrum-team-card ${isMine ? 'mine' : ''}`}>
                 <div className="scrum-team-head">
@@ -3232,11 +3233,6 @@ function MorningScrum({ user, interns, showToast }) {
                           {member.name}
                           {isCurrent && <span className="you-tag">YOU</span>}
                         </span>
-                        {isLeader && user.role !== ROLES.INTERN && (
-                          <span className="leader-badge">
-                            <Crown size={13} /> Leader
-                          </span>
-                        )}
                       </div>
                     );
                   })}
@@ -3265,12 +3261,12 @@ function MorningScrum({ user, interns, showToast }) {
             <SectionTitle
               icon={Shuffle}
               title={confirmMode === 'regenerate' ? 'Regenerate All Weekly Teams?' : 'Generate Weekly Teams?'}
-              subtitle={`Week ${weekMeta.weekNumber} · ${weekMeta.dateRange}`}
+              subtitle={weekMeta.dateRange}
             />
             <p className="scrum-modal-copy">
               {confirmMode === 'regenerate' ? (
                 <>
-                  This will replace existing teams for Week {weekMeta.weekNumber} and divide all <b>{activeStudents.length} active students</b>{' '}
+                  This will replace existing teams for {weekMeta.dateRange} and divide all <b>{activeStudents.length} active students</b>{' '}
                   into balanced teams grouped strictly under their advisor.
                 </>
               ) : (
