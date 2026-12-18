@@ -157,6 +157,13 @@ export async function autoFillNextSession({ reason = '' } = {}) {
   );
 }
 
+export async function rescheduleSession({ sessionId, date, reason = '' }) {
+  return requestOrThrow(
+    async () => (await api.post(`${endpoints.sessions}${sessionId}/reschedule/`, { date, reason })).data,
+    'Could not reschedule session day.',
+  );
+}
+
 export async function swapSessionSlots({ sessionId, slotAId, slotBId, reason = '' }) {
   return requestOrThrow(
     async () =>

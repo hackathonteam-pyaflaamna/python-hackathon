@@ -74,6 +74,7 @@ import {
   pickFromRequeue,
   getRequeueList,
   removePresentationIntern,
+  rescheduleSession,
   schedulePresentation,
   spinPicker,
   undoPicker,
@@ -104,7 +105,7 @@ const roleMenus = {
   ],
   ADVISOR: [
     ['Dashboard', Home, '/'],
-    ['Morning session', CalendarDays, '/sessions'],
+    ['Morning session schedule', ClipboardList, '/schedule'],
     ['Live picker', Shuffle, '/picker'],
     ['Morning Scrum', UsersRound, '/scrum'],
     ['Presentation', Presentation, '/presentation'],
@@ -114,11 +115,10 @@ const roleMenus = {
   ],
   ADMIN: [
     ['Dashboard', Home, '/'],
-    ['Morning session', CalendarDays, '/sessions'],
+    ['Morning session schedule', ClipboardList, '/schedule'],
     ['Live picker', Shuffle, '/picker'],
     ['Morning Scrum', UsersRound, '/scrum'],
     ['Presentation', Presentation, '/presentation'],
-    ['Schedule', ClipboardList, '/schedule'],
     ['Requests', Clock3, '/requests'],
     ['People', Users, '/admin'],
     ['Analytics', ChartNoAxesCombined, '/analytics'],
@@ -308,7 +308,10 @@ export default function App() {
         <main className="content">
           <Routes>
             <Route path="/" element={<Dashboard {...ctx} />} />
-            <Route path="/sessions" element={<Sessions {...ctx} />} />
+            <Route
+              path="/sessions"
+              element={user.role === ROLES.ADMIN ? <Navigate to="/schedule" replace /> : <Sessions {...ctx} />}
+            />
             <Route path="/picker" element={<Picker {...ctx} />} />
             <Route path="/scrum" element={<MorningScrum {...ctx} />} />
             <Route path="/presentation" element={<PresentationPage {...ctx} />} />
@@ -317,7 +320,16 @@ export default function App() {
               element={user.role === ROLES.INTERN ? <MyHabits user={user} showToast={showToast} /> : <Navigate to="/" replace />}
             />
             <Route path="/requests" element={<Requests {...ctx} />} />
-            <Route path="/schedule" element={<Schedule {...ctx} />} />
+            <Route
+              path="/schedule"
+              element={
+                user.role === ROLES.ADMIN || user.role === ROLES.ADVISOR ? (
+                  <Schedule {...ctx} />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
             <Route path="/analytics" element={<Analytics {...ctx} />} />
             <Route
               path="/admin"
@@ -1176,6 +1188,10 @@ function Sessions({ user, days, interns, showToast }) {
   const [pickInternId, setPickInternId] = useState('');
   const [pickingBusy, setPickingBusy] = useState(false);
   const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
+  const [reschedulingDay, setReschedulingDay] = useState(null);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [rescheduleReason, setRescheduleReason] = useState('');
+  const [rescheduleBusy, setRescheduleBusy] = useState(false);
 
   useEffect(() => {
     if (!assigning) return undefined;
@@ -1260,6 +1276,33 @@ function Sessions({ user, days, interns, showToast }) {
     setTargetSlotKey(defaultSlot);
     setPickInternId(internId);
     setRequeuePickModal({ mode: internId ? 'manual' : 'random' });
+  };
+
+  const openRescheduleModal = (day) => {
+    setReschedulingDay(day);
+    setRescheduleDate(day.date);
+    setRescheduleReason('');
+  };
+
+  const handleRescheduleDay = async (e) => {
+    e.preventDefault();
+    if (!reschedulingDay || !rescheduleDate || rescheduleBusy) return;
+    setRescheduleBusy(true);
+    try {
+      const updated = await rescheduleSession({
+        sessionId: reschedulingDay.id,
+        date: rescheduleDate,
+        reason: rescheduleReason,
+      });
+      await Promise.all([invalidateSessionQueries(), queryClient.invalidateQueries({ queryKey: ['picker'] })]);
+      setSelectedDate(updated.date || rescheduleDate);
+      setReschedulingDay(null);
+      showToast(`Session rescheduled to ${formatDate(updated.date || rescheduleDate)}`);
+    } catch (err) {
+      showToast(err?.message || 'Could not reschedule session day');
+    } finally {
+      setRescheduleBusy(false);
+    }
   };
 
   const handleConfirmRequeuePick = async (e) => {
@@ -1468,6 +1511,11 @@ function Sessions({ user, days, interns, showToast }) {
                   {isManager && day.date === todayKey && (
                     <button type="button" className="secondary small-btn" onClick={() => setAttendanceModalOpen(true)}>
                       <CheckSquare size={14} /> Set present
+                    </button>
+                  )}
+                  {isManager && day.status !== 'Locked' && day.status !== 'Completed' && day.dayType !== 'Holiday' && (
+                    <button type="button" className="secondary small-btn" onClick={() => openRescheduleModal(day)}>
+                      <CalendarDays size={14} /> Reschedule
                     </button>
                   )}
                   <Pill tone="blue">{day.status}</Pill>
@@ -1690,6 +1738,47 @@ function Sessions({ user, days, interns, showToast }) {
         showToast={showToast}
         onSaved={invalidateSessionQueries}
       />
+
+      {reschedulingDay && (
+        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
+          <Card className="scrum-modal">
+            <SectionTitle
+              icon={CalendarDays}
+              title="Reschedule session day"
+              subtitle={`Currently scheduled for ${formatDate(reschedulingDay.date)}`}
+            />
+            <form className="pres-form" onSubmit={handleRescheduleDay}>
+              <label className="field-label">
+                New date
+                <input
+                  type="date"
+                  min={todayKey}
+                  value={rescheduleDate}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="field-label">
+                Reason <span className="optional">OPTIONAL</span>
+                <input
+                  type="text"
+                  value={rescheduleReason}
+                  onChange={(e) => setRescheduleReason(e.target.value)}
+                  placeholder="e.g. Mentor availability or schedule adjustment"
+                />
+              </label>
+              <div className="scrum-modal-actions">
+                <button type="button" className="secondary" onClick={() => setReschedulingDay(null)} disabled={rescheduleBusy}>
+                  Cancel
+                </button>
+                <button type="submit" className="primary" disabled={!rescheduleDate || rescheduleBusy}>
+                  <CalendarDays size={15} /> {rescheduleBusy ? 'Rescheduling...' : 'Confirm reschedule'}
+                </button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
     </>
   );
 }
@@ -2194,9 +2283,9 @@ function Schedule({ user, days, interns, showToast }) {
   return (
     <>
       <PageHeading
-        eyebrow="SCHEDULE MANAGEMENT"
-        title="Keep the rotation moving."
-        subtitle="Review assignments, auto-generate fair advisor-rotated sessions, and keep things balanced."
+        eyebrow="MORNING SESSION SCHEDULE"
+        title="Morning session schedule"
+        subtitle="Auto-generate fair advisor-rotated sessions, reschedule days, and keep things balanced."
         action={
           <div className="inline-actions">
             <button className="secondary" onClick={() => setCreateOpen(true)}>
