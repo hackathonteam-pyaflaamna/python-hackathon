@@ -49,6 +49,7 @@ import {
   deleteAdvisor,
   deleteHoliday,
   deleteIntern,
+  deleteSession,
   evaluatePresentation,
   generateScrumAllocation,
   generateSessions,
@@ -74,7 +75,6 @@ import {
   pickFromRequeue,
   getRequeueList,
   removePresentationIntern,
-  rescheduleSession,
   schedulePresentation,
   spinPicker,
   undoPicker,
@@ -1188,10 +1188,8 @@ function Sessions({ user, days, interns, showToast }) {
   const [pickInternId, setPickInternId] = useState('');
   const [pickingBusy, setPickingBusy] = useState(false);
   const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
-  const [reschedulingDay, setReschedulingDay] = useState(null);
-  const [rescheduleDate, setRescheduleDate] = useState('');
-  const [rescheduleReason, setRescheduleReason] = useState('');
-  const [rescheduleBusy, setRescheduleBusy] = useState(false);
+  const [deletingDay, setDeletingDay] = useState(null);
+  const [deleteDayBusy, setDeleteDayBusy] = useState(false);
 
   useEffect(() => {
     if (!assigning) return undefined;
@@ -1278,30 +1276,22 @@ function Sessions({ user, days, interns, showToast }) {
     setRequeuePickModal({ mode: internId ? 'manual' : 'random' });
   };
 
-  const openRescheduleModal = (day) => {
-    setReschedulingDay(day);
-    setRescheduleDate(day.date);
-    setRescheduleReason('');
-  };
-
-  const handleRescheduleDay = async (e) => {
-    e.preventDefault();
-    if (!reschedulingDay || !rescheduleDate || rescheduleBusy) return;
-    setRescheduleBusy(true);
+  const handleConfirmDeleteDay = async () => {
+    if (!deletingDay || deleteDayBusy) return;
+    setDeleteDayBusy(true);
     try {
-      const updated = await rescheduleSession({
-        sessionId: reschedulingDay.id,
-        date: rescheduleDate,
-        reason: rescheduleReason,
-      });
-      await Promise.all([invalidateSessionQueries(), queryClient.invalidateQueries({ queryKey: ['picker'] })]);
-      setSelectedDate(updated.date || rescheduleDate);
-      setReschedulingDay(null);
-      showToast(`Session rescheduled to ${formatDate(updated.date || rescheduleDate)}`);
+      await deleteSession(deletingDay.id);
+      await Promise.all([
+        invalidateSessionQueries(),
+        queryClient.invalidateQueries({ queryKey: ['picker'] }),
+        queryClient.invalidateQueries({ queryKey: ['requests'] }),
+      ]);
+      setDeletingDay(null);
+      showToast('Scheduled session removed');
     } catch (err) {
-      showToast(err?.message || 'Could not reschedule session day');
+      showToast(err?.message || 'Could not remove scheduled session');
     } finally {
-      setRescheduleBusy(false);
+      setDeleteDayBusy(false);
     }
   };
 
@@ -1514,8 +1504,8 @@ function Sessions({ user, days, interns, showToast }) {
                     </button>
                   )}
                   {isManager && day.status !== 'Locked' && day.status !== 'Completed' && day.dayType !== 'Holiday' && (
-                    <button type="button" className="secondary small-btn" onClick={() => openRescheduleModal(day)}>
-                      <CalendarDays size={14} /> Reschedule
+                    <button type="button" className="decline-btn small-btn" onClick={() => setDeletingDay(day)}>
+                      <Trash2 size={14} /> Remove schedule
                     </button>
                   )}
                   <Pill tone="blue">{day.status}</Pill>
@@ -1741,43 +1731,25 @@ function Sessions({ user, days, interns, showToast }) {
         onSaved={invalidateSessionQueries}
       />
 
-      {reschedulingDay && (
+      {deletingDay && (
         <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
           <Card className="scrum-modal">
             <SectionTitle
-              icon={CalendarDays}
-              title="Reschedule session day"
-              subtitle={`Currently scheduled for ${formatDate(reschedulingDay.date)} · Rescheduling clears all assigned slots`}
+              icon={Trash2}
+              title="Remove scheduled session?"
+              subtitle={`${formatDate(deletingDay.date)} · ${deletingDay.dayType}`}
             />
-            <form className="pres-form" onSubmit={handleRescheduleDay}>
-              <label className="field-label">
-                New date
-                <input
-                  type="date"
-                  min={todayKey}
-                  value={rescheduleDate}
-                  onChange={(e) => setRescheduleDate(e.target.value)}
-                  required
-                />
-              </label>
-              <label className="field-label">
-                Reason <span className="optional">OPTIONAL</span>
-                <input
-                  type="text"
-                  value={rescheduleReason}
-                  onChange={(e) => setRescheduleReason(e.target.value)}
-                  placeholder="e.g. Mentor availability or schedule adjustment"
-                />
-              </label>
-              <div className="scrum-modal-actions">
-                <button type="button" className="secondary" onClick={() => setReschedulingDay(null)} disabled={rescheduleBusy}>
-                  Cancel
-                </button>
-                <button type="submit" className="primary" disabled={!rescheduleDate || rescheduleBusy}>
-                  <CalendarDays size={15} /> {rescheduleBusy ? 'Rescheduling...' : 'Confirm reschedule'}
-                </button>
-              </div>
-            </form>
+            <p className="scrum-modal-copy">
+              Are you sure you want to permanently remove this scheduled session day and all of its assigned slots?
+            </p>
+            <div className="scrum-modal-actions">
+              <button type="button" className="secondary" onClick={() => setDeletingDay(null)} disabled={deleteDayBusy}>
+                Cancel
+              </button>
+              <button type="button" className="decline-btn" onClick={handleConfirmDeleteDay} disabled={deleteDayBusy}>
+                <Trash2 size={15} /> {deleteDayBusy ? 'Removing...' : 'Remove schedule'}
+              </button>
+            </div>
           </Card>
         </div>
       )}
@@ -2289,7 +2261,7 @@ function Schedule({ user, days, interns, showToast }) {
       <PageHeading
         eyebrow="MORNING SESSION SCHEDULE"
         title="Morning session schedule"
-        subtitle="Auto-generate fair advisor-rotated sessions, reschedule days, and keep things balanced."
+        subtitle="Auto-generate fair advisor-rotated sessions, manage days, and keep things balanced."
         action={
           <div className="inline-actions">
             <button className="secondary" onClick={() => setCreateOpen(true)}>

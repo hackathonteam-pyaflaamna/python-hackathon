@@ -164,6 +164,13 @@ export async function rescheduleSession({ sessionId, date, reason = '' }) {
   );
 }
 
+export async function deleteSession(sessionId) {
+  return requestOrThrow(
+    async () => (await api.delete(`${endpoints.sessions}${sessionId}/`)).data,
+    'Could not remove scheduled session.',
+  );
+}
+
 export async function swapSessionSlots({ sessionId, slotAId, slotBId, reason = '' }) {
   return requestOrThrow(
     async () =>
