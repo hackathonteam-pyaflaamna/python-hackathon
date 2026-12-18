@@ -2659,26 +2659,22 @@ footer span {
     position: absolute !important;
     bottom: 35px;
     left: 9%;
-    display: flex;
-    align-items: center;
-    gap: 12px;
     font-size: 9px;
     letter-spacing: 1.1px;
     font-weight: 800;
     color: #dae6ff;
-    white-space: nowrap;
 }
 
-.login-side .login-brand-logo {
-    width: 28px;
-    height: 28px;
-    flex: 0 0 28px;
+.login-card .login-brand-logo {
+    width: 40px;
+    height: 40px;
     display: block;
     object-fit: contain;
+    margin: 0 0 28px;
 }
 
 .login-foot span {
-    margin: 0;
+    margin: 0 8px;
 }
 
 @media (max-width: 1100px) {

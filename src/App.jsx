@@ -388,7 +388,6 @@ function Login({ onLogin }) {
         </h2>
         <p>One clear plan for every morning session.</p>
         <div className="login-foot">
-          <img src={bridgeonLogo} alt="Bridgeon logo" className="login-brand-logo" />
           <span className="login-foot-copy">BRIDGEON <span>•</span> LEARN TOGETHER</span>
         </div>
       </div>
@@ -400,6 +399,7 @@ function Login({ onLogin }) {
           </div>
         ) : (
           <>
+            <img src={bridgeonLogo} alt="Bridgeon logo" className="login-brand-logo" />
             <h1>Sign In</h1>
             <p className="muted">Enter your credentials to continue</p>
             <label>
