@@ -3093,10 +3093,7 @@ function MorningScrum({ user, interns, showToast }) {
         <div className="scrum-grid">
           {displayTeams.map((team) => {
             const isMine = team.members.some((m) => m.id === user.id);
-            const visibleMembers =
-              user.role === ROLES.INTERN
-                ? team.members.filter((member) => member.id !== team.leaderId)
-                : team.members;
+            const visibleMembers = team.members.filter((member) => member.id !== team.leaderId);
             return (
               <Card key={team.id} className={`scrum-team-card ${isMine ? 'mine' : ''}`}>
                 <div className="scrum-team-head">
