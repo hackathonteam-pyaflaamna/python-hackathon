@@ -446,6 +446,7 @@ function Login({ onLogin }) {
           </>
         )}
       </form>
+      <div className="login-mobile-foot">BRIDGEON <span>•</span> LEARN TOGETHER</div>
     </div>
   );
 }
