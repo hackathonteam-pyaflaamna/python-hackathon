@@ -1256,7 +1256,7 @@ function Sessions({ user, days, interns, showToast }) {
         }
       />
 
-      {isManager && (
+      {isManager && user.role !== ROLES.ADMIN && user.role !== ROLES.ADVISOR && (
         <Card className="queue-card" style={{ marginBottom: 20 }}>
           <SectionTitle
             icon={Clock3}
