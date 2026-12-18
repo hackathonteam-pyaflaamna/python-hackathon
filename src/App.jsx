@@ -3029,15 +3029,10 @@ function MorningScrum({ user, interns, showToast }) {
         <Card className="scrum-highlight">
           <div className="scrum-highlight-copy">
             <span className="eyebrow">YOUR TEAM THIS WEEK</span>
-            <h3>
-              {myTeam.name} · Led by {myTeam.leaderName}
-            </h3>
+            <h3>{myTeam.name}</h3>
             <p>
               You are grouped with {myTeam.members.length - 1} teammates for {weekMeta.dateRange}.
             </p>
-          </div>
-          <div className="scrum-leader-pill">
-            <Crown size={15} /> Scrum Leader: <b>{myTeam.leaderName}</b>
           </div>
         </Card>
       )}
@@ -3054,6 +3049,10 @@ function MorningScrum({ user, interns, showToast }) {
         <div className="scrum-grid">
           {displayTeams.map((team) => {
             const isMine = team.members.some((m) => m.id === user.id);
+            const visibleMembers =
+              user.role === ROLES.INTERN
+                ? team.members.filter((member) => member.id !== team.leaderId)
+                : team.members;
             return (
               <Card key={team.id} className={`scrum-team-card ${isMine ? 'mine' : ''}`}>
                 <div className="scrum-team-head">
@@ -3087,7 +3086,7 @@ function MorningScrum({ user, interns, showToast }) {
                   </div>
                 </div>
                 <div className="scrum-members">
-                  {team.members.map((member) => {
+                  {visibleMembers.map((member) => {
                     const isLeader = member.id === team.leaderId;
                     const isCurrent = member.id === user.id;
                     return (
@@ -3102,7 +3101,7 @@ function MorningScrum({ user, interns, showToast }) {
                           {member.name}
                           {isCurrent && <span className="you-tag">YOU</span>}
                         </span>
-                        {isLeader && (
+                        {isLeader && user.role !== ROLES.INTERN && (
                           <span className="leader-badge">
                             <Crown size={13} /> Leader
                           </span>
