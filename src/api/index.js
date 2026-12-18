@@ -15,6 +15,7 @@ export const endpoints = {
   pickerSpin: '/picker/spin/',
   pickerConfirm: '/picker/confirm/',
   pickerUndo: '/picker/undo/',
+  attendance: '/attendance/',
   notifications: '/notifications/',
   notificationsReadAll: '/notifications/read-all/',
   advisors: '/advisors/',
@@ -323,10 +324,30 @@ export async function getAnalytics(params) {
   return (await api.get(endpoints.analytics, { params })).data;
 }
 
-export async function getRequeueList() {
+export async function getRequeueList(date) {
   return requestOrThrow(
-    async () => (await api.get(endpoints.requeue)).data,
+    async () => (await api.get(endpoints.requeue, { params: date ? { date } : undefined })).data,
     'Could not load postponed and needs-improvement list.',
+  );
+}
+
+export async function getDailyAttendance(date) {
+  return requestOrThrow(
+    async () => (await api.get(endpoints.attendance, { params: date ? { date } : undefined })).data,
+    'Could not load attendance.',
+  );
+}
+
+export async function updateDailyAttendance({ date, presentIds }) {
+  return requestOrThrow(
+    async () =>
+      (
+        await api.put(endpoints.attendance, {
+          ...(date ? { date } : {}),
+          present_ids: presentIds,
+        })
+      ).data,
+    'Could not update attendance.',
   );
 }
 

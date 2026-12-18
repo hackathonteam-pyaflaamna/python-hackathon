@@ -53,6 +53,7 @@ import {
   getAnalytics,
   getAuditLogs,
   getCurrentUser,
+  getDailyAttendance,
   getDays,
   getDaysPage,
   getHolidays,
@@ -75,13 +76,14 @@ import {
   spinPicker,
   undoPicker,
   updateAdvisor,
+  updateDailyAttendance,
   updateIntern,
   updatePickerAttendance,
   updateSettings,
 } from './api';
 import { hasRole } from './auth/roles';
 import { PRESENTATION_STAGES, PRESENTATION_STATUSES, ROLES } from './lib/constants';
-import { localDate } from './lib/dates';
+import { dateKey, localDate } from './lib/dates';
 import { allowedResultsForStage, statusTone, upcomingWednesdays } from './lib/presentation';
 import { getWeekMeta } from './lib/scrum';
 import MyHabits from './pages/MyHabits';
@@ -1150,14 +1152,27 @@ function Sessions({ user, days, interns, showToast }) {
   const [targetSlotKey, setTargetSlotKey] = useState('');
   const [pickInternId, setPickInternId] = useState('');
   const [pickingBusy, setPickingBusy] = useState(false);
+  const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
 
   const { data: requeueData } = useQuery({
     queryKey: ['requeue'],
-    queryFn: getRequeueList,
+    queryFn: () => getRequeueList(),
     enabled: isManager,
   });
 
   const candidates = requeueData?.candidates || [];
+  const requeueCandidates = requeueData?.requeueCandidates || [];
+  const presentCandidates = requeueData?.presentCandidates || [];
+  const postponedSlots = requeueData?.postponedSlots || [];
+  const poolMode = requeueData?.poolMode || (requeueCandidates.length ? 'requeue' : 'present');
+  const attendanceDateLabel = requeueData?.attendanceDate ? formatDate(requeueData.attendanceDate) : 'today';
+  const modalCandidates =
+    postponedSlots.length === 0 && requeueCandidates.length > 0 && presentCandidates.length > 0
+      ? [
+          ...requeueCandidates,
+          ...presentCandidates.filter((p) => !requeueCandidates.some((r) => r.internId === p.internId)),
+        ]
+      : candidates;
   const targetSlots = requeueData?.targetSlots || [];
   const prioritizedTargets = [
     ...targetSlots.filter((s) => s.status === 'Postponed'),
@@ -1249,16 +1264,24 @@ function Sessions({ user, days, interns, showToast }) {
         <Card className="queue-card" style={{ marginBottom: 20 }}>
           <SectionTitle
             icon={Clock3}
-            title="Postponed & Needs Improvement"
-            subtitle="Pick interns from postponed sessions or Needs Improvement presentations to fill postponed/open slots"
+            title={poolMode === 'present' ? 'Present interns (No postponed students)' : 'Postponed & Needs Improvement'}
+            subtitle={
+              poolMode === 'present'
+                ? `No postponed or needs-improvement students right now — using present interns (${attendanceDateLabel}) to fill slots.`
+                : 'Pick interns from postponed sessions or Needs Improvement presentations to fill postponed/open slots'
+            }
             count={candidates.length}
             action={
-              candidates.length > 0 &&
-              prioritizedTargets.length > 0 && (
-                <button type="button" className="primary small-btn" onClick={() => openPickModal()}>
-                  <Shuffle size={14} /> Pick for postponed slot
+              <div className="inline-actions">
+                <button type="button" className="secondary small-btn" onClick={() => setAttendanceModalOpen(true)}>
+                  <CheckSquare size={14} /> Mark attendance
                 </button>
-              )
+                {candidates.length > 0 && prioritizedTargets.length > 0 && (
+                  <button type="button" className="primary small-btn" onClick={() => openPickModal()}>
+                    <Shuffle size={14} /> {poolMode === 'present' ? 'Pick from present' : 'Pick for postponed slot'}
+                  </button>
+                )}
+              </div>
             }
           />
           {candidates.length ? (
@@ -1276,7 +1299,7 @@ function Sessions({ user, days, interns, showToast }) {
                 </div>
                 <div className="inline-actions" style={{ flexWrap: 'wrap' }}>
                   {c.sources.map((src, idx) => (
-                    <Pill key={idx} tone={src.kind === 'postponed' ? 'amber' : 'violet'}>
+                    <Pill key={idx} tone={src.kind === 'postponed' ? 'amber' : src.kind === 'present' ? 'green' : 'violet'}>
                       {src.label}
                     </Pill>
                   ))}
@@ -1292,11 +1315,16 @@ function Sessions({ user, days, interns, showToast }) {
               </div>
             ))
           ) : (
-            <Empty
-              icon={Clock3}
-              title="No postponed or needs-improvement interns"
-              body="Interns marked Postponed on a session slot or Needs Improvement in Presentations will appear here."
-            />
+            <div style={{ display: 'grid', gap: 12, justifyItems: 'center' }}>
+              <Empty
+                icon={Clock3}
+                title="No postponed or present interns yet"
+                body="When there are no postponed students, mark attendance so present interns appear here for picking."
+              />
+              <button type="button" className="primary small-btn" onClick={() => setAttendanceModalOpen(true)}>
+                <CheckSquare size={14} /> Mark attendance
+              </button>
+            </div>
           )}
         </Card>
       )}
@@ -1405,7 +1433,7 @@ function Sessions({ user, days, interns, showToast }) {
                               >
                                 {s.internId ? 'Reassign' : 'Assign'}
                               </button>
-                              {(s.status === 'Postponed' || !s.internId) && candidates.length > 0 && (
+                              {(s.status === 'Postponed' || !s.internId) && modalCandidates.length > 0 && (
                                 <button
                                   className="text-button"
                                   onClick={() => openPickModal({ slotKey: `${day.id}::${s.id}` })}
@@ -1498,12 +1526,26 @@ function Sessions({ user, days, interns, showToast }) {
                 </select>
               </label>
               <label className="field-label">
-                Intern from queue
+                {poolMode === 'present' ? 'Present intern' : 'Intern from queue'}
                 <select value={pickInternId} onChange={(e) => setPickInternId(e.target.value)}>
-                  <option value="">Random pick from Postponed & Needs Improvement list</option>
-                  {candidates.map((c) => (
+                  <option value="">
+                    {poolMode === 'present'
+                      ? 'Random pick from present interns'
+                      : 'Random pick from Postponed & Needs Improvement list'}
+                  </option>
+                  {modalCandidates.map((c) => (
                     <option key={c.internId} value={c.internId}>
-                      {c.internName} ({c.sources.map((src) => src.kind === 'postponed' ? 'Postponed' : 'Needs Improvement').join(', ')})
+                      {c.internName} (
+                      {c.sources
+                        .map((src) =>
+                          src.kind === 'postponed'
+                            ? 'Postponed'
+                            : src.kind === 'present'
+                              ? 'Present'
+                              : 'Needs Improvement',
+                        )
+                        .join(', ')}
+                      )
                     </option>
                   ))}
                 </select>
@@ -1520,6 +1562,14 @@ function Sessions({ user, days, interns, showToast }) {
           </Card>
         </div>
       )}
+
+      <AttendanceModal
+        open={attendanceModalOpen}
+        onClose={() => setAttendanceModalOpen(false)}
+        initialDate={requeueData?.attendanceDate || dateKey(new Date())}
+        showToast={showToast}
+        onSaved={invalidateSessionQueries}
+      />
     </>
   );
 }
@@ -1592,7 +1642,11 @@ function Picker({ user, days, showToast }) {
     try {
       await updatePickerAttendance({ date: activeDate, presentIds });
       setEditingAttendance(false);
-      await queryClient.invalidateQueries({ queryKey: ['picker', activeDate] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['picker', activeDate] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance'] }),
+        queryClient.invalidateQueries({ queryKey: ['requeue'] }),
+      ]);
       showToast('Attendance updated');
     } catch (err) {
       showToast(err?.message || 'Could not update attendance');
@@ -2050,7 +2104,9 @@ function Schedule({ user, days, interns, showToast }) {
 function Admin({ user, advisors, interns, holidays, showToast }) {
   const queryClient = useQueryClient();
   const isAdmin = user?.role === ROLES.ADMIN;
-  const availableTabs = isAdmin ? ['Advisors', 'Interns', 'Holidays', 'Settings', 'Audit log'] : ['Interns', 'Audit log'];
+  const availableTabs = isAdmin
+    ? ['Advisors', 'Interns', 'Attendance', 'Holidays', 'Settings', 'Audit log']
+    : ['Interns', 'Attendance', 'Audit log'];
   const [tab, setTab] = useState(isAdmin ? 'Advisors' : 'Interns');
   const [formModal, setFormModal] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -2210,14 +2266,21 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
             : 'Add, edit, and manage interns in your advisor group.'
         }
         action={
-          ['Advisors', 'Interns', 'Holidays'].includes(tab) && (
-            <button
-              className="primary"
-              onClick={() => openCreateModal(tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday')}
-            >
-              + Add {tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday'}
-            </button>
-          )
+          <div className="inline-actions">
+            {tab === 'Interns' && (
+              <button type="button" className="secondary" onClick={() => setTab('Attendance')}>
+                <CheckSquare size={15} /> Mark attendance
+              </button>
+            )}
+            {['Advisors', 'Interns', 'Holidays'].includes(tab) && (
+              <button
+                className="primary"
+                onClick={() => openCreateModal(tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday')}
+              >
+                + Add {tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday'}
+              </button>
+            )}
+          </div>
         }
       />
       <div className="tabs">
@@ -2229,7 +2292,7 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
       </div>
       <Card>
         <SectionTitle
-          icon={tab === 'Advisors' || tab === 'Interns' ? Users : tab === 'Holidays' ? CalendarDays : Settings}
+          icon={tab === 'Advisors' || tab === 'Interns' ? Users : tab === 'Attendance' ? CheckSquare : tab === 'Holidays' ? CalendarDays : Settings}
           title={tab}
           subtitle={
             tab === 'Advisors'
@@ -2238,7 +2301,11 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
                 ? isAdmin
                   ? 'Manage all interns across advisor groups'
                   : 'Interns assigned to your advisor group'
-                : `Manage ${tab.toLowerCase()} for Bridgeon`
+                : tab === 'Attendance'
+                  ? isAdmin
+                    ? 'Mark daily attendance across all active interns'
+                    : 'Mark daily attendance for interns in your advisor group'
+                  : `Manage ${tab.toLowerCase()} for Bridgeon`
           }
           count={tab === 'Advisors' ? advisors.length : tab === 'Interns' ? totalInterns : undefined}
         />
@@ -2324,6 +2391,8 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
           ) : (
             <Empty icon={Users} title="No interns yet" body="Click + Add intern to add a student to your group." />
           )
+        ) : tab === 'Attendance' ? (
+          <AttendancePanel showToast={showToast} />
         ) : tab === 'Holidays' && isAdmin ? (
           <div className="holiday-list">
             {holidays.length ? (
@@ -3530,6 +3599,137 @@ function PresentationPage({ user, interns, showToast }) {
           </Card>
         </div>
       )}
+    </div>
+  );
+}
+
+function AttendancePanel({ initialDate, showToast, onSaved, onCancel }) {
+  const queryClient = useQueryClient();
+  const [attDate, setAttDate] = useState(() => initialDate || dateKey(new Date()));
+  const [presentIds, setPresentIds] = useState([]);
+  const [saving, setSaving] = useState(false);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['attendance', attDate],
+    queryFn: () => getDailyAttendance(attDate),
+  });
+
+  const rows = data?.attendance || [];
+
+  useEffect(() => {
+    if (data?.attendance) {
+      setPresentIds(data.attendance.filter((r) => r.present).map((r) => r.internId));
+    }
+  }, [data]);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateDailyAttendance({ date: attDate, presentIds });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['attendance'] }),
+        queryClient.invalidateQueries({ queryKey: ['requeue'] }),
+        queryClient.invalidateQueries({ queryKey: ['picker'] }),
+      ]);
+      showToast(`Attendance saved for ${formatDate(attDate)}`);
+      if (onSaved) await onSaved();
+      if (onCancel) onCancel();
+    } catch (err) {
+      showToast(err?.message || 'Could not update attendance');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form className="pres-form" onSubmit={handleSave}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <label className="field-label" style={{ minWidth: 180 }}>
+          Date
+          <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} required />
+        </label>
+        <div className="inline-actions" style={{ alignItems: 'center' }}>
+          <Pill tone="green">
+            {presentIds.length}/{rows.length} present
+          </Pill>
+          <button
+            type="button"
+            className="secondary small-btn"
+            disabled={rows.length === 0}
+            onClick={() => setPresentIds(rows.map((r) => r.internId))}
+          >
+            Select all
+          </button>
+          <button
+            type="button"
+            className="secondary small-btn"
+            disabled={presentIds.length === 0}
+            onClick={() => setPresentIds([])}
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <p className="muted">Loading attendance...</p>
+      ) : rows.length === 0 ? (
+        <Empty icon={Users} title="No active interns found" body="Add active interns first to mark attendance." />
+      ) : (
+        <div style={{ maxHeight: 320, overflowY: 'auto', display: 'grid', gap: 8 }}>
+          {rows.map((row) => {
+            const checked = presentIds.includes(row.internId);
+            return (
+              <label key={row.internId} className="people-row" style={{ cursor: 'pointer', padding: '10px 12px' }}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(e) =>
+                    setPresentIds((prev) =>
+                      e.target.checked ? [...new Set([...prev, row.internId])] : prev.filter((id) => id !== row.internId),
+                    )
+                  }
+                />
+                <div className="people-name">
+                  <b>{row.internName}</b>
+                  <small>{row.internEmail}</small>
+                </div>
+                {row.advisorName && <span className="advisor-tag">{row.advisorName}</span>}
+                <Pill tone={checked ? 'green' : 'gray'}>{checked ? 'Present' : 'Absent'}</Pill>
+              </label>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="scrum-modal-actions">
+        {onCancel && (
+          <button type="button" className="secondary" onClick={onCancel} disabled={saving}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="primary" disabled={saving || rows.length === 0}>
+          <CheckSquare size={15} /> {saving ? 'Saving...' : 'Save attendance'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function AttendanceModal({ open, onClose, initialDate, showToast, onSaved }) {
+  if (!open) return null;
+  return (
+    <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
+      <Card className="scrum-modal" style={{ maxWidth: 640 }}>
+        <SectionTitle
+          icon={CheckSquare}
+          title="Mark intern attendance"
+          subtitle="Marked present interns are also available as fallback when no postponed students exist"
+        />
+        <AttendancePanel initialDate={initialDate} showToast={showToast} onSaved={onSaved} onCancel={onClose} />
+      </Card>
     </div>
   );
 }
