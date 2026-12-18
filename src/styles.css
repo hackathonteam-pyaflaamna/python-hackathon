@@ -5344,3 +5344,16 @@ footer span {
     min-width: 88px;
     white-space: nowrap;
 }
+
+@media (max-width: 767px) {
+    .login-page {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    .login-card {
+        margin: auto;
+    }
+}
