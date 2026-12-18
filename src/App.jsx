@@ -35,8 +35,9 @@ import {
 import {
   acknowledgeSlot,
   addPresentationIntern,
+  assignNewInternsToScrum,
   assignSlot,
-  autoFillSession,
+  autoFillNextSession,
   completeSlot,
   confirmPicker,
   createAdvisor,
@@ -50,10 +51,12 @@ import {
   deleteIntern,
   evaluatePresentation,
   generateScrumAllocation,
+  generateSessions,
   getAdvisors,
   getAnalytics,
   getAuditLogs,
   getCurrentUser,
+  getDailyAttendance,
   getDays,
   getHolidays,
   getInterns,
@@ -75,8 +78,10 @@ import {
   spinPicker,
   undoPicker,
   updateAdvisor,
+  updateDailyAttendance,
   updateIntern,
   updatePickerAttendance,
+  updateScrumTeam,
   updateSettings,
 } from './api';
 import { hasRole } from './auth/roles';
@@ -1162,6 +1167,7 @@ function Sessions({ user, days, interns, showToast }) {
   const [targetSlotKey, setTargetSlotKey] = useState('');
   const [pickInternId, setPickInternId] = useState('');
   const [pickingBusy, setPickingBusy] = useState(false);
+  const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
 
   useEffect(() => {
     if (!assigning) return undefined;
@@ -1178,11 +1184,23 @@ function Sessions({ user, days, interns, showToast }) {
 
   const { data: requeueData } = useQuery({
     queryKey: ['requeue'],
-    queryFn: getRequeueList,
+    queryFn: () => getRequeueList(),
     enabled: isManager,
   });
 
   const candidates = requeueData?.candidates || [];
+  const requeueCandidates = requeueData?.requeueCandidates || [];
+  const presentCandidates = requeueData?.presentCandidates || [];
+  const postponedSlots = requeueData?.postponedSlots || [];
+  const poolMode = requeueData?.poolMode || (requeueCandidates.length ? 'requeue' : 'present');
+  const attendanceDateLabel = requeueData?.attendanceDate ? formatDate(requeueData.attendanceDate) : 'today';
+  const modalCandidates =
+    postponedSlots.length === 0 && requeueCandidates.length > 0 && presentCandidates.length > 0
+      ? [
+          ...requeueCandidates,
+          ...presentCandidates.filter((p) => !requeueCandidates.some((r) => r.internId === p.internId)),
+        ]
+      : candidates;
   const targetSlots = requeueData?.targetSlots || [];
   const prioritizedTargets = [
     ...targetSlots.filter((s) => s.status === 'Postponed'),
@@ -1274,16 +1292,24 @@ function Sessions({ user, days, interns, showToast }) {
         <Card className="queue-card" style={{ marginBottom: 20 }}>
           <SectionTitle
             icon={Clock3}
-            title="Postponed & Needs Improvement"
-            subtitle="Pick interns from postponed sessions or Needs Improvement presentations to fill postponed/open slots"
+            title={poolMode === 'present' ? 'Present interns (No postponed students)' : 'Postponed & Needs Improvement'}
+            subtitle={
+              poolMode === 'present'
+                ? `No postponed or needs-improvement students right now — using present interns (${attendanceDateLabel}) to fill slots.`
+                : 'Pick interns from postponed sessions or Needs Improvement presentations to fill postponed/open slots'
+            }
             count={candidates.length}
             action={
-              candidates.length > 0 &&
-              prioritizedTargets.length > 0 && (
-                <button type="button" className="primary small-btn" onClick={() => openPickModal()}>
-                  <Shuffle size={14} /> Pick for postponed slot
+              <div className="inline-actions">
+                <button type="button" className="secondary small-btn" onClick={() => setAttendanceModalOpen(true)}>
+                  <CheckSquare size={14} /> Mark attendance
                 </button>
-              )
+                {candidates.length > 0 && prioritizedTargets.length > 0 && (
+                  <button type="button" className="primary small-btn" onClick={() => openPickModal()}>
+                    <Shuffle size={14} /> {poolMode === 'present' ? 'Pick from present' : 'Pick for postponed slot'}
+                  </button>
+                )}
+              </div>
             }
           />
           {candidates.length ? (
@@ -1301,7 +1327,7 @@ function Sessions({ user, days, interns, showToast }) {
                 </div>
                 <div className="inline-actions" style={{ flexWrap: 'wrap' }}>
                   {c.sources.map((src, idx) => (
-                    <Pill key={idx} tone={src.kind === 'postponed' ? 'amber' : 'violet'}>
+                    <Pill key={idx} tone={src.kind === 'postponed' ? 'amber' : src.kind === 'present' ? 'green' : 'violet'}>
                       {src.label}
                     </Pill>
                   ))}
@@ -1317,11 +1343,16 @@ function Sessions({ user, days, interns, showToast }) {
               </div>
             ))
           ) : (
-            <Empty
-              icon={Clock3}
-              title="No postponed or needs-improvement interns"
-              body="Interns marked Postponed on a session slot or Needs Improvement in Presentations will appear here."
-            />
+            <div style={{ display: 'grid', gap: 12, justifyItems: 'center' }}>
+              <Empty
+                icon={Clock3}
+                title="No postponed or present interns yet"
+                body="When there are no postponed students, mark attendance so present interns appear here for picking."
+              />
+              <button type="button" className="primary small-btn" onClick={() => setAttendanceModalOpen(true)}>
+                <CheckSquare size={14} /> Mark attendance
+              </button>
+            </div>
           )}
         </Card>
       )}
@@ -1487,7 +1518,7 @@ function Sessions({ user, days, interns, showToast }) {
                               >
                                 {s.internId ? 'Reassign' : 'Assign'}
                               </button>
-                              {(s.status === 'Postponed' || !s.internId) && candidates.length > 0 && (
+                              {(s.status === 'Postponed' || !s.internId) && modalCandidates.length > 0 && (
                                 <button
                                   className="text-button"
                                   onClick={() => openPickModal({ slotKey: `${day.id}::${s.id}` })}
@@ -1573,12 +1604,26 @@ function Sessions({ user, days, interns, showToast }) {
                 </select>
               </label>
               <label className="field-label">
-                Intern from queue
+                {poolMode === 'present' ? 'Present intern' : 'Intern from queue'}
                 <select value={pickInternId} onChange={(e) => setPickInternId(e.target.value)}>
-                  <option value="">Random pick from Postponed & Needs Improvement list</option>
-                  {candidates.map((c) => (
+                  <option value="">
+                    {poolMode === 'present'
+                      ? 'Random pick from present interns'
+                      : 'Random pick from Postponed & Needs Improvement list'}
+                  </option>
+                  {modalCandidates.map((c) => (
                     <option key={c.internId} value={c.internId}>
-                      {c.internName} ({c.sources.map((src) => src.kind === 'postponed' ? 'Postponed' : 'Needs Improvement').join(', ')})
+                      {c.internName} (
+                      {c.sources
+                        .map((src) =>
+                          src.kind === 'postponed'
+                            ? 'Postponed'
+                            : src.kind === 'present'
+                              ? 'Present'
+                              : 'Needs Improvement',
+                        )
+                        .join(', ')}
+                      )
                     </option>
                   ))}
                 </select>
@@ -1595,6 +1640,14 @@ function Sessions({ user, days, interns, showToast }) {
           </Card>
         </div>
       )}
+
+      <AttendanceModal
+        open={attendanceModalOpen}
+        onClose={() => setAttendanceModalOpen(false)}
+        initialDate={requeueData?.attendanceDate || dateKey(new Date())}
+        showToast={showToast}
+        onSaved={invalidateSessionQueries}
+      />
     </>
   );
 }
@@ -1667,7 +1720,11 @@ function Picker({ user, days, showToast }) {
     try {
       await updatePickerAttendance({ date: activeDate, presentIds });
       setEditingAttendance(false);
-      await queryClient.invalidateQueries({ queryKey: ['picker', activeDate] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['picker', activeDate] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance'] }),
+        queryClient.invalidateQueries({ queryKey: ['requeue'] }),
+      ]);
       showToast('Attendance updated');
     } catch (err) {
       showToast(err?.message || 'Could not update attendance');
@@ -2034,21 +2091,26 @@ function Schedule({ user, days, interns, showToast }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [newDate, setNewDate] = useState('');
   const [newType, setNewType] = useState('normal');
+  const [newAutoFill, setNewAutoFill] = useState(true);
+  const [generateOpen, setGenerateOpen] = useState(false);
+  const [genFrom, setGenFrom] = useState(() => dateKey(new Date()));
+  const [genTo, setGenTo] = useState(() => dateKey(new Date(Date.now() + 6 * 86400000)));
+  const [genType, setGenType] = useState('normal');
+  const [genAutoFill, setGenAutoFill] = useState(true);
+  const [genBusy, setGenBusy] = useState(false);
 
   const openSlots = days.reduce((acc, d) => acc + d.slots.filter((s) => !s.internId).length, 0);
 
   const handleAutoFillNext = async () => {
-    const target = days.find((d) => d.dayType === 'Normal day' && d.slots.some((s) => !s.internId));
-    if (!target) {
-      showToast('No normal session with open slots found');
-      return;
-    }
     try {
-      const res = await autoFillSession({ sessionId: target.id });
-      await queryClient.invalidateQueries({ queryKey: ['days'] });
-      showToast(`Auto-filled ${res.assignedCount} slots on ${formatDate(target.date)}`);
+      const res = await autoFillNextSession();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['days'] }),
+        queryClient.invalidateQueries({ queryKey: ['analytics'] }),
+      ]);
+      showToast(`Auto-filled ${res.assignedCount} slots on ${formatDate(res.session?.date)}`);
     } catch (err) {
-      showToast(err?.message || 'Could not auto-fill session');
+      showToast(err?.message || 'Could not auto-fill next day');
     }
   };
 
@@ -2056,7 +2118,7 @@ function Schedule({ user, days, interns, showToast }) {
     e.preventDefault();
     if (!newDate) return;
     try {
-      await createSession({ date: newDate, dayType: newType });
+      await createSession({ date: newDate, dayType: newType, autoFill: newType === 'normal' && newAutoFill });
       await queryClient.invalidateQueries({ queryKey: ['days'] });
       setCreateOpen(false);
       setNewDate('');
@@ -2066,16 +2128,40 @@ function Schedule({ user, days, interns, showToast }) {
     }
   };
 
+  const handleGenerateRange = async (e) => {
+    e.preventDefault();
+    if (!genFrom || !genTo || genBusy) return;
+    setGenBusy(true);
+    try {
+      const res = await generateSessions({
+        from: genFrom,
+        to: genTo,
+        dayType: genType,
+        autoFill: genType === 'normal' && genAutoFill,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['days'] });
+      setGenerateOpen(false);
+      showToast(`Generated ${res.createdCount} working session day${res.createdCount === 1 ? '' : 's'}`);
+    } catch (err) {
+      showToast(err?.message || 'Could not generate sessions');
+    } finally {
+      setGenBusy(false);
+    }
+  };
+
   return (
     <>
       <PageHeading
         eyebrow="SCHEDULE MANAGEMENT"
         title="Keep the rotation moving."
-        subtitle="Review assignments, fill open slots and keep things fair."
+        subtitle="Review assignments, auto-generate fair advisor-rotated sessions, and keep things balanced."
         action={
           <div className="inline-actions">
             <button className="secondary" onClick={() => setCreateOpen(true)}>
               + Add session day
+            </button>
+            <button className="secondary" onClick={() => setGenerateOpen(true)}>
+              <CalendarDays size={16} /> Auto-generate range
             </button>
             <button className="primary" onClick={handleAutoFillNext}>
               Auto-fill next day <Sparkles size={16} />
@@ -2106,12 +2192,61 @@ function Schedule({ user, days, interns, showToast }) {
                   <option value="random">Random pick day</option>
                 </select>
               </label>
+              {newType === 'normal' && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                  <input type="checkbox" checked={newAutoFill} onChange={(e) => setNewAutoFill(e.target.checked)} />
+                  <span>Auto-assign interns fairly by advisor rotation</span>
+                </label>
+              )}
               <div className="scrum-modal-actions">
                 <button type="button" className="secondary" onClick={() => setCreateOpen(false)}>
                   Cancel
                 </button>
                 <button type="submit" className="primary">
                   Create
+                </button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {generateOpen && (
+        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
+          <Card className="scrum-modal">
+            <SectionTitle
+              icon={Sparkles}
+              title="Auto-generate morning sessions"
+              subtitle="Creates Mon–Sat sessions and assigns interns fairly across advisors (equal opportunity cycle)"
+            />
+            <form className="pres-form" onSubmit={handleGenerateRange}>
+              <label className="field-label">
+                From date
+                <input type="date" value={genFrom} onChange={(e) => setGenFrom(e.target.value)} required />
+              </label>
+              <label className="field-label">
+                To date
+                <input type="date" value={genTo} onChange={(e) => setGenTo(e.target.value)} required />
+              </label>
+              <label className="field-label">
+                Day type
+                <select value={genType} onChange={(e) => setGenType(e.target.value)}>
+                  <option value="normal">Normal day</option>
+                  <option value="random">Random pick day</option>
+                </select>
+              </label>
+              {genType === 'normal' && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                  <input type="checkbox" checked={genAutoFill} onChange={(e) => setGenAutoFill(e.target.checked)} />
+                  <span>Auto-fill slots by advisor rotation &amp; intern balance</span>
+                </label>
+              )}
+              <div className="scrum-modal-actions">
+                <button type="button" className="secondary" onClick={() => setGenerateOpen(false)} disabled={genBusy}>
+                  Cancel
+                </button>
+                <button type="submit" className="primary" disabled={genBusy}>
+                  <Sparkles size={15} /> {genBusy ? 'Generating...' : 'Generate sessions'}
                 </button>
               </div>
             </form>
@@ -2125,7 +2260,9 @@ function Schedule({ user, days, interns, showToast }) {
 function Admin({ user, advisors, interns, holidays, showToast }) {
   const queryClient = useQueryClient();
   const isAdmin = user?.role === ROLES.ADMIN;
-  const availableTabs = isAdmin ? ['Advisors', 'Interns', 'Holidays', 'Settings', 'Audit log'] : ['Interns', 'Audit log'];
+  const availableTabs = isAdmin
+    ? ['Advisors', 'Interns', 'Attendance', 'Holidays', 'Settings', 'Audit log']
+    : ['Interns', 'Attendance', 'Audit log'];
   const [tab, setTab] = useState(isAdmin ? 'Advisors' : 'Interns');
   const [formModal, setFormModal] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -2187,6 +2324,8 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
       queryClient.invalidateQueries({ queryKey: ['days'] }),
       queryClient.invalidateQueries({ queryKey: ['presentations'] }),
       queryClient.invalidateQueries({ queryKey: ['analytics'] }),
+      queryClient.invalidateQueries({ queryKey: ['scrum'] }),
+      queryClient.invalidateQueries({ queryKey: ['attendance'] }),
     ]);
   };
 
@@ -2285,14 +2424,21 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
             : 'Add, edit, and manage interns in your advisor group.'
         }
         action={
-          ['Advisors', 'Interns', 'Holidays'].includes(tab) && (
-            <button
-              className="primary"
-              onClick={() => openCreateModal(tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday')}
-            >
-              + Add {tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday'}
-            </button>
-          )
+          <div className="inline-actions">
+            {tab === 'Interns' && (
+              <button type="button" className="secondary" onClick={() => setTab('Attendance')}>
+                <CheckSquare size={15} /> Mark attendance
+              </button>
+            )}
+            {['Advisors', 'Interns', 'Holidays'].includes(tab) && (
+              <button
+                className="primary"
+                onClick={() => openCreateModal(tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday')}
+              >
+                + Add {tab === 'Advisors' ? 'advisor' : tab === 'Interns' ? 'intern' : 'holiday'}
+              </button>
+            )}
+          </div>
         }
       />
       <div className="tabs">
@@ -2304,7 +2450,7 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
       </div>
       <Card>
         <SectionTitle
-          icon={tab === 'Advisors' || tab === 'Interns' ? Users : tab === 'Holidays' ? CalendarDays : Settings}
+          icon={tab === 'Advisors' || tab === 'Interns' ? Users : tab === 'Attendance' ? CheckSquare : tab === 'Holidays' ? CalendarDays : Settings}
           title={tab}
           subtitle={
             tab === 'Advisors'
@@ -2313,7 +2459,11 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
                 ? isAdmin
                   ? 'Manage all interns across advisor groups'
                   : 'Interns assigned to your advisor group'
-                : `Manage ${tab.toLowerCase()} for Bridgeon`
+                : tab === 'Attendance'
+                  ? isAdmin
+                    ? 'Mark daily attendance across all active interns'
+                    : 'Mark daily attendance for interns in your advisor group'
+                  : `Manage ${tab.toLowerCase()} for Bridgeon`
           }
           count={tab === 'Advisors' ? advisors.length : tab === 'Interns' ? totalInterns : undefined}
         />
@@ -2401,6 +2551,8 @@ function Admin({ user, advisors, interns, holidays, showToast }) {
           ) : (
             <Empty icon={Users} title="No interns yet" body="Click + Add intern to add a student to your group." />
           )
+        ) : tab === 'Attendance' ? (
+          <AttendancePanel showToast={showToast} />
         ) : tab === 'Holidays' && isAdmin ? (
           <div className="holiday-list">
             {holidays.length ? (
@@ -2729,8 +2881,14 @@ function NotificationsPage({ notifications, user, showToast }) {
 function MorningScrum({ user, interns, showToast }) {
   const queryClient = useQueryClient();
   const [weekOffset, setWeekOffset] = useState(0);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmMode, setConfirmMode] = useState(null); // 'generate' | 'regenerate' | null
   const [generating, setGenerating] = useState(false);
+  const [assigningNew, setAssigningNew] = useState(false);
+  const [editingTeam, setEditingTeam] = useState(null);
+  const [teamName, setTeamName] = useState('');
+  const [teamLeaderId, setTeamLeaderId] = useState('');
+  const [teamMemberIds, setTeamMemberIds] = useState([]);
+  const [savingTeam, setSavingTeam] = useState(false);
   const weekMeta = getWeekMeta(weekOffset);
   const canManage = hasRole(user, [ROLES.ADMIN, ROLES.ADVISOR]);
   const activeStudents = interns.filter((s) => s.active !== false);
@@ -2740,15 +2898,23 @@ function MorningScrum({ user, interns, showToast }) {
   });
   const allocation = rawAllocation && Array.isArray(rawAllocation.teams) ? rawAllocation : null;
   const myTeam = allocation?.teams?.find((t) => t.members?.some((m) => m.id === user.id)) || null;
+  const assignedIds = new Set(allocation?.teams?.flatMap((t) => t.members.map((m) => m.id)) || []);
+  const unassignedInterns = allocation
+    ? Array.isArray(allocation.unassignedInterns)
+      ? allocation.unassignedInterns
+      : activeStudents.filter((s) => !assignedIds.has(s.id))
+    : [];
 
-  const handleGenerate = async () => {
-    if (generating || allocation) return;
+  const handleGenerate = async (regenerate = false) => {
+    if (generating || (allocation && !regenerate)) return;
     setGenerating(true);
     try {
-      const next = await generateScrumAllocation({ weekKey: weekMeta.weekKey });
+      const next = await generateScrumAllocation({ weekKey: weekMeta.weekKey, regenerate });
       queryClient.setQueryData(['scrum', weekMeta.weekKey], next);
-      setConfirmOpen(false);
-      showToast(`Generated ${next.teams.length} weekly scrum teams for Week ${weekMeta.weekNumber}`);
+      setConfirmMode(null);
+      showToast(
+        `${regenerate ? 'Regenerated' : 'Generated'} ${next.teams.length} advisor-grouped scrum teams for Week ${weekMeta.weekNumber}`,
+      );
     } catch (err) {
       showToast(err?.message || 'Could not generate teams');
     } finally {
@@ -2756,12 +2922,54 @@ function MorningScrum({ user, interns, showToast }) {
     }
   };
 
+  const handleAssignNew = async () => {
+    if (assigningNew || !allocation) return;
+    setAssigningNew(true);
+    try {
+      const next = await assignNewInternsToScrum({ weekKey: weekMeta.weekKey });
+      queryClient.setQueryData(['scrum', weekMeta.weekKey], next);
+      showToast('Added unassigned interns to advisor-matched teams');
+    } catch (err) {
+      showToast(err?.message || 'Could not add new interns');
+    } finally {
+      setAssigningNew(false);
+    }
+  };
+
+  const openEditTeamModal = (team) => {
+    setEditingTeam(team);
+    setTeamName(team.name || '');
+    setTeamLeaderId(team.leaderId || team.members[0]?.id || '');
+    setTeamMemberIds(team.members.map((m) => m.id));
+  };
+
+  const handleSaveTeam = async (e) => {
+    e.preventDefault();
+    if (!editingTeam || savingTeam) return;
+    setSavingTeam(true);
+    try {
+      const next = await updateScrumTeam({
+        teamId: editingTeam.id,
+        name: teamName,
+        leaderId: teamLeaderId,
+        memberIds: teamMemberIds,
+      });
+      queryClient.setQueryData(['scrum', weekMeta.weekKey], next);
+      setEditingTeam(null);
+      showToast('Scrum team updated');
+    } catch (err) {
+      showToast(err?.message || 'Could not update scrum team');
+    } finally {
+      setSavingTeam(false);
+    }
+  };
+
   return (
     <div className="scrum-page">
       <PageHeading
-        eyebrow="WEEKLY RANDOM TEAMS"
+        eyebrow="WEEKLY ADVISOR-BASED TEAMS"
         title="Morning Scrum"
-        subtitle="Your weekly team allocation for this week."
+        subtitle="Weekly scrum teams grouped under each advisor."
         action={
           <div className="scrum-toolbar">
             <div className="segmented">
@@ -2772,15 +2980,46 @@ function MorningScrum({ user, interns, showToast }) {
                 Next week
               </button>
             </div>
-            {canManage && (
-              <button className="primary" disabled={Boolean(allocation) || generating} onClick={() => setConfirmOpen(true)}>
-                <Shuffle size={16} />
-                {allocation ? `Generated (Week ${weekMeta.weekNumber})` : 'Generate Weekly Teams'}
-              </button>
-            )}
+            {canManage &&
+              (allocation ? (
+                <button className="secondary" disabled={generating} onClick={() => setConfirmMode('regenerate')}>
+                  <Shuffle size={16} />
+                  Regenerate Teams
+                </button>
+              ) : (
+                <button className="primary" disabled={generating} onClick={() => setConfirmMode('generate')}>
+                  <Shuffle size={16} />
+                  Generate Weekly Teams
+                </button>
+              ))}
           </div>
         }
       />
+
+      {canManage && allocation && unassignedInterns.length > 0 && (
+        <Card style={{ marginBottom: 18 }}>
+          <SectionTitle
+            icon={UsersRound}
+            title={`${unassignedInterns.length} new intern${unassignedInterns.length === 1 ? '' : 's'} not in Week ${weekMeta.weekNumber} teams`}
+            subtitle={unassignedInterns.map((u) => `${u.name}${u.advisorName ? ` (${u.advisorName})` : ''}`).join(', ')}
+            action={
+              <div className="inline-actions">
+                <button type="button" className="primary small-btn" disabled={assigningNew || generating} onClick={handleAssignNew}>
+                  <Users size={14} /> {assigningNew ? 'Adding...' : 'Add to existing team'}
+                </button>
+                <button
+                  type="button"
+                  className="secondary small-btn"
+                  disabled={assigningNew || generating}
+                  onClick={() => setConfirmMode('regenerate')}
+                >
+                  <Shuffle size={14} /> Regenerate all teams
+                </button>
+              </div>
+            }
+          />
+        </Card>
+      )}
 
       {user.role === ROLES.INTERN && myTeam && (
         <Card className="scrum-highlight">
@@ -2812,11 +3051,23 @@ function MorningScrum({ user, interns, showToast }) {
                 <div className="scrum-team-head">
                   <div className="scrum-team-title">
                     <h3>{team.name}</h3>
+                    {team.advisorName && <span className="advisor-tag">{team.advisorName}</span>}
                     {isMine && <span className="you-tag">YOUR TEAM</span>}
                   </div>
-                  <Pill tone="blue">
-                    {team.members.length} {team.members.length === 1 ? 'member' : 'members'}
-                  </Pill>
+                  <div className="inline-actions" style={{ alignItems: 'center' }}>
+                    <Pill tone="blue">
+                      {team.members.length} {team.members.length === 1 ? 'member' : 'members'}
+                    </Pill>
+                    {canManage && (
+                      user.role === ROLES.ADMIN ||
+                      team.advisorId === user.id ||
+                      team.members.some((m) => m.advisorId === user.id)
+                    ) && (
+                      <button type="button" className="secondary small-btn" onClick={() => openEditTeamModal(team)}>
+                        <Pencil size={12} /> Edit
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="scrum-leader-banner">
                   <span className="scrum-crown">
@@ -2870,23 +3121,102 @@ function MorningScrum({ user, interns, showToast }) {
         </Card>
       )}
 
-      {confirmOpen && (
+      {confirmMode && (
         <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
           <Card className="scrum-modal">
-            <SectionTitle icon={Shuffle} title="Generate Weekly Teams?" subtitle={`Week ${weekMeta.weekNumber} · ${weekMeta.dateRange}`} />
+            <SectionTitle
+              icon={Shuffle}
+              title={confirmMode === 'regenerate' ? 'Regenerate All Weekly Teams?' : 'Generate Weekly Teams?'}
+              subtitle={`Week ${weekMeta.weekNumber} · ${weekMeta.dateRange}`}
+            />
             <p className="scrum-modal-copy">
-              This will randomly divide all <b>{activeStudents.length} active students</b> into balanced weekly teams and automatically assign one
-              Scrum Leader per team. Once generated, teams remain locked for Week {weekMeta.weekNumber}.
+              {confirmMode === 'regenerate' ? (
+                <>
+                  This will replace existing teams for Week {weekMeta.weekNumber} and divide all <b>{activeStudents.length} active students</b>{' '}
+                  into balanced teams grouped strictly under their advisor.
+                </>
+              ) : (
+                <>
+                  This will divide all <b>{activeStudents.length} active students</b> into balanced weekly teams grouped strictly under their
+                  advisor, and automatically assign one Scrum Leader per team.
+                </>
+              )}
             </p>
             <div className="scrum-modal-actions">
-              <button className="secondary" onClick={() => setConfirmOpen(false)} disabled={generating}>
+              <button className="secondary" onClick={() => setConfirmMode(null)} disabled={generating}>
                 Cancel
               </button>
-              <button className="primary" onClick={handleGenerate} disabled={generating}>
+              <button className="primary" onClick={() => handleGenerate(confirmMode === 'regenerate')} disabled={generating}>
                 <Check size={16} />
-                {generating ? 'Generating...' : 'Confirm & Generate'}
+                {generating ? 'Generating...' : confirmMode === 'regenerate' ? 'Confirm & Regenerate' : 'Confirm & Generate'}
               </button>
             </div>
+          </Card>
+        </div>
+      )}
+
+      {editingTeam && (
+        <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
+          <Card className="scrum-modal" style={{ maxWidth: 560 }}>
+            <SectionTitle
+              icon={Pencil}
+              title={`Edit ${editingTeam.name}`}
+              subtitle={editingTeam.advisorName ? `Advisor: ${editingTeam.advisorName}` : 'Update team name, leader, or members'}
+            />
+            <form className="pres-form" onSubmit={handleSaveTeam}>
+              <label className="field-label">
+                Team name
+                <input type="text" value={teamName} onChange={(e) => setTeamName(e.target.value)} required />
+              </label>
+              <label className="field-label">
+                Scrum leader
+                <select value={teamLeaderId} onChange={(e) => setTeamLeaderId(e.target.value)} required>
+                  {activeStudents
+                    .filter((s) => teamMemberIds.includes(s.id))
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <div className="field-label">
+                <span>Members ({teamMemberIds.length})</span>
+                <div style={{ maxHeight: 210, overflowY: 'auto', display: 'grid', gap: 6, marginTop: 6 }}>
+                  {activeStudents
+                    .filter((s) => !editingTeam.advisorId || s.advisorId === editingTeam.advisorId)
+                    .map((s) => {
+                      const checked = teamMemberIds.includes(s.id);
+                      return (
+                        <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const nextIds = e.target.checked
+                                ? [...new Set([...teamMemberIds, s.id])]
+                                : teamMemberIds.filter((id) => id !== s.id);
+                              setTeamMemberIds(nextIds);
+                              if (!nextIds.includes(teamLeaderId)) {
+                                setTeamLeaderId(nextIds[0] || '');
+                              }
+                            }}
+                          />
+                          <span>{s.name}</span>
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
+              <div className="scrum-modal-actions">
+                <button type="button" className="secondary" onClick={() => setEditingTeam(null)} disabled={savingTeam}>
+                  Cancel
+                </button>
+                <button type="submit" className="primary" disabled={savingTeam || teamMemberIds.length === 0 || !teamLeaderId}>
+                  <Check size={15} /> {savingTeam ? 'Saving...' : 'Save team'}
+                </button>
+              </div>
+            </form>
           </Card>
         </div>
       )}
@@ -3607,6 +3937,137 @@ function PresentationPage({ user, interns, showToast }) {
           </Card>
         </div>
       )}
+    </div>
+  );
+}
+
+function AttendancePanel({ initialDate, showToast, onSaved, onCancel }) {
+  const queryClient = useQueryClient();
+  const [attDate, setAttDate] = useState(() => initialDate || dateKey(new Date()));
+  const [presentIds, setPresentIds] = useState([]);
+  const [saving, setSaving] = useState(false);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['attendance', attDate],
+    queryFn: () => getDailyAttendance(attDate),
+  });
+
+  const rows = data?.attendance || [];
+
+  useEffect(() => {
+    if (data?.attendance) {
+      setPresentIds(data.attendance.filter((r) => r.present).map((r) => r.internId));
+    }
+  }, [data]);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await updateDailyAttendance({ date: attDate, presentIds });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['attendance'] }),
+        queryClient.invalidateQueries({ queryKey: ['requeue'] }),
+        queryClient.invalidateQueries({ queryKey: ['picker'] }),
+      ]);
+      showToast(`Attendance saved for ${formatDate(attDate)}`);
+      if (onSaved) await onSaved();
+      if (onCancel) onCancel();
+    } catch (err) {
+      showToast(err?.message || 'Could not update attendance');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form className="pres-form" onSubmit={handleSave}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <label className="field-label" style={{ minWidth: 180 }}>
+          Date
+          <input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} required />
+        </label>
+        <div className="inline-actions" style={{ alignItems: 'center' }}>
+          <Pill tone="green">
+            {presentIds.length}/{rows.length} present
+          </Pill>
+          <button
+            type="button"
+            className="secondary small-btn"
+            disabled={rows.length === 0}
+            onClick={() => setPresentIds(rows.map((r) => r.internId))}
+          >
+            Select all
+          </button>
+          <button
+            type="button"
+            className="secondary small-btn"
+            disabled={presentIds.length === 0}
+            onClick={() => setPresentIds([])}
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <p className="muted">Loading attendance...</p>
+      ) : rows.length === 0 ? (
+        <Empty icon={Users} title="No active interns found" body="Add active interns first to mark attendance." />
+      ) : (
+        <div style={{ maxHeight: 320, overflowY: 'auto', display: 'grid', gap: 8 }}>
+          {rows.map((row) => {
+            const checked = presentIds.includes(row.internId);
+            return (
+              <label key={row.internId} className="people-row" style={{ cursor: 'pointer', padding: '10px 12px' }}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(e) =>
+                    setPresentIds((prev) =>
+                      e.target.checked ? [...new Set([...prev, row.internId])] : prev.filter((id) => id !== row.internId),
+                    )
+                  }
+                />
+                <div className="people-name">
+                  <b>{row.internName}</b>
+                  <small>{row.internEmail}</small>
+                </div>
+                {row.advisorName && <span className="advisor-tag">{row.advisorName}</span>}
+                <Pill tone={checked ? 'green' : 'gray'}>{checked ? 'Present' : 'Absent'}</Pill>
+              </label>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="scrum-modal-actions">
+        {onCancel && (
+          <button type="button" className="secondary" onClick={onCancel} disabled={saving}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="primary" disabled={saving || rows.length === 0}>
+          <CheckSquare size={15} /> {saving ? 'Saving...' : 'Save attendance'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function AttendanceModal({ open, onClose, initialDate, showToast, onSaved }) {
+  if (!open) return null;
+  return (
+    <div className="scrum-modal-backdrop" role="dialog" aria-modal="true">
+      <Card className="scrum-modal" style={{ maxWidth: 640 }}>
+        <SectionTitle
+          icon={CheckSquare}
+          title="Mark intern attendance"
+          subtitle="Marked present interns are also available as fallback when no postponed students exist"
+        />
+        <AttendancePanel initialDate={initialDate} showToast={showToast} onSaved={onSaved} onCancel={onClose} />
+      </Card>
     </div>
   );
 }

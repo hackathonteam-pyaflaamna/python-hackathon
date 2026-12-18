@@ -9,12 +9,14 @@ export const endpoints = {
   me: '/auth/me/',
   sessions: '/sessions/',
   sessionsGenerate: '/sessions/generate/',
+  sessionsAutoFillNext: '/sessions/auto-fill-next/',
   requests: '/extensions/',
   picker: '/picker/state/',
   pickerAttendance: '/picker/attendance/',
   pickerSpin: '/picker/spin/',
   pickerConfirm: '/picker/confirm/',
   pickerUndo: '/picker/undo/',
+  attendance: '/attendance/',
   notifications: '/notifications/',
   notificationsReadAll: '/notifications/read-all/',
   advisors: '/advisors/',
@@ -27,6 +29,7 @@ export const endpoints = {
   analytics: '/analytics/',
   scrum: '/scrum/teams/',
   scrumGenerate: '/scrum/teams/generate/',
+  scrumAssignNew: '/scrum/teams/assign-new/',
   presentations: '/presentations/',
   habits: '/habits/',
   requeue: '/requeue/',
@@ -104,16 +107,16 @@ export async function getDaysPage({ page = 1, pageSize = 5, ...params } = {}) {
   return toPagedResult(data, page, pageSize);
 }
 
-export async function createSession({ date, dayType = 'normal' }) {
+export async function createSession({ date, dayType = 'normal', autoFill = false }) {
   return requestOrThrow(
-    async () => (await api.post(endpoints.sessions, { date, day_type: dayType })).data,
+    async () => (await api.post(endpoints.sessions, { date, day_type: dayType, auto_fill: autoFill })).data,
     'Could not create session day.',
   );
 }
 
-export async function generateSessions({ from, to, dayType = 'normal' }) {
+export async function generateSessions({ from, to, dayType = 'normal', autoFill = true }) {
   return requestOrThrow(
-    async () => (await api.post(endpoints.sessionsGenerate, { from, to, day_type: dayType })).data,
+    async () => (await api.post(endpoints.sessionsGenerate, { from, to, day_type: dayType, auto_fill: autoFill })).data,
     'Could not generate sessions.',
   );
 }
@@ -144,6 +147,13 @@ export async function autoFillSession({ sessionId, reason = '' }) {
   return requestOrThrow(
     async () => (await api.post(`${endpoints.sessions}${sessionId}/auto-fill/`, { reason })).data,
     'Could not auto-fill session.',
+  );
+}
+
+export async function autoFillNextSession({ reason = '' } = {}) {
+  return requestOrThrow(
+    async () => (await api.post(endpoints.sessionsAutoFillNext, { reason })).data,
+    'Could not auto-fill next session.',
   );
 }
 
@@ -323,10 +333,30 @@ export async function getAnalytics(params) {
   return (await api.get(endpoints.analytics, { params })).data;
 }
 
-export async function getRequeueList() {
+export async function getRequeueList(date) {
   return requestOrThrow(
-    async () => (await api.get(endpoints.requeue)).data,
+    async () => (await api.get(endpoints.requeue, { params: date ? { date } : undefined })).data,
     'Could not load postponed and needs-improvement list.',
+  );
+}
+
+export async function getDailyAttendance(date) {
+  return requestOrThrow(
+    async () => (await api.get(endpoints.attendance, { params: date ? { date } : undefined })).data,
+    'Could not load attendance.',
+  );
+}
+
+export async function updateDailyAttendance({ date, presentIds }) {
+  return requestOrThrow(
+    async () =>
+      (
+        await api.put(endpoints.attendance, {
+          ...(date ? { date } : {}),
+          present_ids: presentIds,
+        })
+      ).data,
+    'Could not update attendance.',
   );
 }
 
@@ -392,11 +422,31 @@ export async function getScrumAllocation(weekKey) {
   }, 'Could not fetch weekly scrum teams.');
 }
 
-/** @param {{weekKey:string}} payload @returns {Promise<import('../types/models').WeeklyScrumAllocation>} */
-export async function generateScrumAllocation({ weekKey }) {
+/** @param {{weekKey:string,regenerate?:boolean}} payload @returns {Promise<import('../types/models').WeeklyScrumAllocation>} */
+export async function generateScrumAllocation({ weekKey, regenerate = false }) {
   return requestOrThrow(
-    async () => (await api.post(endpoints.scrumGenerate, { week_key: weekKey })).data,
+    async () => (await api.post(endpoints.scrumGenerate, { week_key: weekKey, regenerate })).data,
     'Could not generate weekly scrum teams.',
+  );
+}
+
+/** @param {{weekKey:string}} payload @returns {Promise<import('../types/models').WeeklyScrumAllocation>} */
+export async function assignNewInternsToScrum({ weekKey }) {
+  return requestOrThrow(
+    async () => (await api.post(endpoints.scrumAssignNew, { week_key: weekKey })).data,
+    'Could not add new interns to existing teams.',
+  );
+}
+
+/** @param {{teamId:string,name?:string,leaderId?:string,memberIds?:string[]}} payload */
+export async function updateScrumTeam({ teamId, name, leaderId, memberIds }) {
+  const payload = {};
+  if (name !== undefined) payload.name = name;
+  if (leaderId !== undefined) payload.leader_id = leaderId;
+  if (memberIds !== undefined) payload.member_ids = memberIds;
+  return requestOrThrow(
+    async () => (await api.patch(`${endpoints.scrum}${teamId}/`, payload)).data,
+    'Could not update scrum team.',
   );
 }
 
