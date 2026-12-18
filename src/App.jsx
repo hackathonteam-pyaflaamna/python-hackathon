@@ -2898,6 +2898,10 @@ function MorningScrum({ user, interns, showToast }) {
   });
   const allocation = rawAllocation && Array.isArray(rawAllocation.teams) ? rawAllocation : null;
   const myTeam = allocation?.teams?.find((t) => t.members?.some((m) => m.id === user.id)) || null;
+  const displayTeams =
+    user.role === ROLES.INTERN
+      ? allocation?.teams?.filter((team) => team.members?.some((member) => member.id === user.id)) || []
+      : allocation?.teams || [];
   const assignedIds = new Set(allocation?.teams?.flatMap((t) => t.members.map((m) => m.id)) || []);
   const unassignedInterns = allocation
     ? Array.isArray(allocation.unassignedInterns)
@@ -3042,9 +3046,13 @@ function MorningScrum({ user, interns, showToast }) {
         <Card>
           <Empty icon={UsersRound} title="Loading teams" body="Fetching this week's Morning Scrum allocation..." />
         </Card>
+      ) : allocation && user.role === ROLES.INTERN && displayTeams.length === 0 ? (
+        <Card>
+          <Empty icon={UsersRound} title="You haven't been assigned to a scrum team yet." body="Your team will appear here once you are assigned." />
+        </Card>
       ) : allocation ? (
         <div className="scrum-grid">
-          {allocation.teams.map((team) => {
+          {displayTeams.map((team) => {
             const isMine = team.members.some((m) => m.id === user.id);
             return (
               <Card key={team.id} className={`scrum-team-card ${isMine ? 'mine' : ''}`}>
