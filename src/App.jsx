@@ -3178,12 +3178,12 @@ function MorningScrum({ user, interns, showToast }) {
             <SectionTitle
               icon={Shuffle}
               title={confirmMode === 'regenerate' ? 'Regenerate All Weekly Teams?' : 'Generate Weekly Teams?'}
-              subtitle={`Week ${weekMeta.weekNumber} · ${weekMeta.dateRange}`}
+              subtitle={weekMeta.dateRange}
             />
             <p className="scrum-modal-copy">
               {confirmMode === 'regenerate' ? (
                 <>
-                  This will replace existing teams for Week {weekMeta.weekNumber} and divide all <b>{activeStudents.length} active students</b>{' '}
+                  This will replace existing teams for {weekMeta.dateRange} and divide all <b>{activeStudents.length} active students</b>{' '}
                   into balanced teams grouped strictly under their advisor.
                 </>
               ) : (
